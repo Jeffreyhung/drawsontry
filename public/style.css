@@ -7,7 +7,6 @@
   --paper: #ffffff;
   --panel: #f3f3f3;
   --muted: #8a8a8a;
-  --pink: #f29db8;
   /* Uneven corner radii make straight CSS borders look drawn by hand. */
   --wobble-a: 14px 22px 12px 24px / 22px 12px 24px 14px;
   --wobble-b: 22px 12px 24px 14px / 12px 24px 14px 22px;
@@ -25,9 +24,6 @@ body {
 [hidden] { display: none !important; }
 
 .hero { background: var(--panel); text-align: center; padding: 36px 16px 30px; }
-.doodle { width: 150px; height: auto; display: block; margin: 0 auto 6px; }
-.doodle path { fill: none; stroke: var(--ink); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-.doodle path.pink { stroke: var(--pink); stroke-width: 2.5; }
 h1 { font-size: clamp(2rem, 7vw, 3.2rem); font-weight: 700; line-height: 1.05; margin: 0; letter-spacing: .01em; }
 h2 { font-size: 1.6rem; font-weight: 700; margin: 0; }
 .sub { margin: 8px 0 0; color: var(--muted); font-size: 1.25rem; }

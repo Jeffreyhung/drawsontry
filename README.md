@@ -55,3 +55,19 @@ Per-visitor request limits (30 reads and 10 writes per minute) are in `wrangler.
 ## Credits
 
 The handwriting font is [Gaegu](https://fonts.google.com/specimen/Gaegu), self-hosted in `public/fonts/` under the SIL Open Font License (see `public/fonts/LICENSE.txt`).
+
+## Security settings that live outside this repo
+
+Code cannot set these; check them once in the dashboards.
+
+Cloudflare (zone `sontry.io`):
+- SSL/TLS -> Edge Certificates: turn on **Always Use HTTPS**; set Minimum TLS Version to 1.2.
+- SSL/TLS -> Overview: encryption mode **Full (strict)**.
+- Security -> WAF: one rate limiting rule on `/api/*` (a second layer above the in-Worker limiter).
+- DNS: no leftover records pointing at GitHub Pages or other old hosts.
+- Account: two-factor authentication on; API tokens scoped to this Worker only.
+
+GitHub:
+- Settings -> Pages: **disabled** (the site is served by Cloudflare; Pages cannot run the API). Then delete the `CNAME` file.
+- Settings -> Branches: protect `main` (no force pushes), since every push to it deploys to production.
+- Cloudflare's GitHub app limited to this repository.

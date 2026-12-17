@@ -13,18 +13,16 @@ const REPORTS_TO_HIDE = 3;       // distinct reporters before a drawing is hidde
 const LIST_SIZE = 60;
 const HOUR = 3600e3, DAY = 24 * HOUR;
 
-const json = (body, status = 200, extra = {}) => new Response(JSON.stringify(body), {
-  status,
-  headers: {
-    'Content-Type': 'application/json; charset=utf-8',
-    'Cache-Control': 'no-store',
-    'X-Content-Type-Options': 'nosniff',
-    'Content-Security-Policy': "default-src 'none'; frame-ancestors 'none'",
-    'Cross-Origin-Resource-Policy': 'same-origin',
-    'Referrer-Policy': 'no-referrer',
-    ...extra,
-  },
-});
+const HEADERS = {
+  'Content-Type': 'application/json; charset=utf-8',
+  'Cache-Control': 'no-store',
+  'X-Content-Type-Options': 'nosniff',
+  'Content-Security-Policy': "default-src 'none'; frame-ancestors 'none'",
+  'Cross-Origin-Resource-Policy': 'same-origin',
+  'Referrer-Policy': 'no-referrer',
+};
+const json = (body, status = 200, extra = {}) =>
+  new Response(JSON.stringify(body), { status, headers: { ...HEADERS, ...extra } });
 const fail = (status, error) => json({ error }, status);
 
 export default {
@@ -46,6 +44,7 @@ async function route(request, env, url, ctx) {
   // First line of defence: a per-visitor limiter that needs no database work.
   // Limits are in wrangler.jsonc (reads per minute, writes per minute).
   const limiter = method === 'GET' ? env.READ_LIMITER : env.WRITE_LIMITER;
+  if (!limiter) console.error('rate limiter binding is missing; check ratelimits in wrangler.jsonc');
   if (limiter) {
     const { success } = await limiter.limit({ key: visitorKey(request.headers.get('CF-Connecting-IP') || '0.0.0.0') });
     if (!success) return json({ error: 'slow_down' }, 429, { 'Retry-After': '60' });
@@ -61,19 +60,31 @@ async function list(env, url, ctx) {
   // Always newest first. The cache key is fixed, so junk query strings cannot bypass the cache.
   const cacheKey = new Request(url.origin + '/api/drawings');
   const cached = await caches.default.match(cacheKey);
-  if (cached) return cached;
-
-  const { results } = await env.DB
-    .prepare('SELECT id, strokes, score, t FROM drawings WHERE hidden = 0 ORDER BY t DESC LIMIT ?1')
-    .bind(LIST_SIZE).all();
-  const drawings = results.map((r) => {
-    // Rows saved before brush colours existed hold a bare array of strokes.
-    const v = JSON.parse(r.strokes), strokes = Array.isArray(v) ? v : v.s;
-    return { id: r.id, strokes, colors: normalizeColors(Array.isArray(v) ? null : v.c, strokes.length), score: r.score, t: r.t };
-  });
-  const res = json({ drawings }, 200, { 'Cache-Control': `public, max-age=${LIST_CACHE_SECONDS}` });
-  ctx.waitUntil(caches.default.put(cacheKey, res.clone()));
-  return res;
+  let body;
+  if (cached) {
+    body = await cached.text();
+  } else {
+    const { results } = await env.DB
+      .prepare('SELECT id, strokes, score, t FROM drawings WHERE hidden = 0 ORDER BY t DESC LIMIT ?1')
+      .bind(LIST_SIZE).all();
+    const drawings = [];
+    for (const r of results) {
+      try {
+        // Rows saved before brush colours existed hold a bare array of strokes.
+        const v = JSON.parse(r.strokes), strokes = sanitizeStrokes(Array.isArray(v) ? v : v.s);
+        if (!strokes) continue;
+        drawings.push({ id: r.id, strokes, colors: normalizeColors(v.c, strokes.length), score: r.score, t: r.t });
+      } catch { /* one damaged row must not take the whole list down */ }
+    }
+    body = JSON.stringify({ drawings });
+    // Only the edge keeps a copy, for LIST_CACHE_SECONDS, to spare the database.
+    ctx.waitUntil(caches.default.put(cacheKey, new Response(body, {
+      headers: { 'Content-Type': HEADERS['Content-Type'], 'Cache-Control': `public, max-age=${LIST_CACHE_SECONDS}` },
+    })));
+  }
+  // Browsers are told not to cache: otherwise Cloudflare's default browser cache setting stretches
+  // this to hours, and new or reported drawings would not show up or disappear for that long.
+  return new Response(body, { headers: HEADERS });
 }
 
 async function submit(request, env, url) {

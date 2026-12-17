@@ -2,10 +2,15 @@
   "name": "drawsontry",
   "main": "worker/index.js",
   "compatibility_date": "2025-09-01",
+  // Serve only on the custom domain: no *.workers.dev address and no per-version preview URLs.
+  "workers_dev": false,
+  "preview_urls": false,
   "assets": {
     "directory": "./public",
     // Static files never invoke the Worker; only the API does.
-    "run_worker_first": ["/api/*"]
+    "run_worker_first": ["/api/*"],
+    // Unknown paths get the static 404 page instead of waking the Worker (saves request quota).
+    "not_found_handling": "404-page"
   },
   // Per-visitor request limits, enforced before any database work. period is in seconds.
   "ratelimits": [

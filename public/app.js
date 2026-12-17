@@ -6,6 +6,13 @@ const INK = '#111111';
 const FONT = '"Gaegu", "Comic Sans MS", cursive, sans-serif';
 const $ = (id) => document.getElementById(id);
 
+// ---- Theme -----------------------------------------------------------------
+// theme.js has already set <html data-theme> before first paint.
+let dark = document.documentElement.dataset.theme === 'dark';
+const lineHex = () => (dark ? '#f2f2f2' : INK);
+// The first palette entry is "ink": it follows the theme so it stays visible on either background.
+const brushHex = (i) => (i === 0 || !PALETTE[i] ? (dark ? '#f2f2f2' : PALETTE[0].hex) : PALETTE[i].hex);
+
 function verdictFor(p, has) {
   if (!has) return 'Start drawing…';
   if (p >= 85) return p + '% — are you the designer?';
@@ -26,7 +33,7 @@ function traceStroke(ctx, st) {
 // Each stroke is painted in its own palette colour.
 function paintStrokes(ctx, strokes, colors) {
   for (let i = 0; i < strokes.length; i++) {
-    ctx.strokeStyle = (PALETTE[colors[i]] || PALETTE[0]).hex;
+    ctx.strokeStyle = brushHex(colors[i]);
     traceStroke(ctx, strokes[i]);
     ctx.stroke();
   }
@@ -113,7 +120,7 @@ const swatches = PALETTE.map((c, i) => {
   const b = document.createElement('button');
   b.type = 'button';
   b.className = 'swatch';
-  b.style.background = c.hex;
+  b.style.background = brushHex(i);
   b.title = c.name;
   b.setAttribute('aria-label', c.name);
   b.setAttribute('aria-pressed', String(i === brush));
@@ -127,12 +134,15 @@ const swatches = PALETTE.map((c, i) => {
 
 // Peek at the reference while the button is held. The button is hidden in index.html for now.
 const peek = $('peek'), peekBtn = $('peekBtn');
-{
+function drawPeek() {
   const c = peek.getContext('2d'), s = (peek.width * 0.7) / LOGO_W;
+  c.setTransform(1, 0, 0, 1, 0, 0);
+  c.clearRect(0, 0, peek.width, peek.height);
   c.setTransform(s, 0, 0, s, (peek.width - LOGO_W * s) / 2, (peek.height - LOGO_H * s) / 2);
-  c.fillStyle = INK;
+  c.fillStyle = lineHex();
   c.fill(new Path2D(LOGO_PATH));
 }
+drawPeek();
 const setPeek = (on) => { peek.hidden = !on; peekBtn.setAttribute('aria-pressed', String(on)); };
 peekBtn.addEventListener('pointerdown', () => setPeek(true));
 for (const ev of ['pointerup', 'pointerleave', 'pointercancel', 'blur']) peekBtn.addEventListener(ev, () => setPeek(false));
@@ -163,13 +173,17 @@ const post = (path, data) => call(path, {
 });
 
 function loadTurnstile() {
-  window.__onTurnstile = () => {
-    api.widget = window.turnstile.render('#turnstile', { sitekey: api.siteKey, theme: 'light' });
-  };
+  window.__onTurnstile = renderTurnstile;
   const s = document.createElement('script');
   s.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit&onload=__onTurnstile';
   s.async = true;
   document.head.appendChild(s);
+}
+
+function renderTurnstile() {
+  if (!window.turnstile || !api.siteKey) return;
+  if (api.widget !== null) window.turnstile.remove(api.widget);
+  api.widget = window.turnstile.render('#turnstile', { sitekey: api.siteKey, theme: dark ? 'dark' : 'light' });
 }
 
 function takeToken() {
@@ -283,7 +297,7 @@ const stars = Array.from({ length: 34 }, () => ({
 }));
 function drawBackdrop(t) {
   tctx.save();
-  tctx.lineWidth = 2; tctx.lineCap = 'round'; tctx.strokeStyle = '#c9c9c9';
+  tctx.lineWidth = 2; tctx.lineCap = 'round'; tctx.strokeStyle = dark ? '#474747' : '#c9c9c9';
   for (const s of stars) {
     const r = s.r * (reduceMotion ? 1 : 0.8 + 0.2 * Math.sin(t * 1.5 + s.phase));
     tctx.beginPath();
@@ -330,7 +344,7 @@ function frame(ms) {
     tctx.translate(s.x, s.y + bob);
     tctx.rotate(rot);
     if (s === selected) {
-      tctx.strokeStyle = INK; tctx.lineWidth = 2; tctx.setLineDash([7, 7]);
+      tctx.strokeStyle = lineHex(); tctx.lineWidth = 2; tctx.setLineDash([7, 7]);
       tctx.beginPath(); tctx.arc(0, 0, s.size * 0.62, 0, Math.PI * 2); tctx.stroke();
     }
     tctx.drawImage(s.sprite, -s.size / 2, -s.size / 2, s.size, s.size);
@@ -368,6 +382,23 @@ function showStage(on) {
   window.scrollTo({ top: 0, behavior: reduceMotion ? 'auto' : 'smooth' });
 }
 drawMore.addEventListener('click', () => showStage(true));
+
+// Dark mode toggle. Canvases hold pixels, not CSS, so everything drawn is repainted in the new ink.
+const themeToggle = $('themeToggle');
+function applyTheme(next, save) {
+  dark = next;
+  document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+  if (save) { try { localStorage.setItem('theme', dark ? 'dark' : 'light'); } catch { /* storage blocked */ } }
+  themeToggle.textContent = dark ? 'Lights on' : 'Lights off';
+  themeToggle.setAttribute('aria-pressed', String(dark));
+  themeToggle.setAttribute('aria-label', dark ? 'Switch to light mode' : 'Switch to dark mode');
+  swatches[0].style.background = brushHex(0);
+  for (const s of swimmers) s.sprite = renderSprite(s.strokes, s.colors, SPRITE);
+  drawPeek(); drawPad();
+  renderTurnstile();
+}
+themeToggle.addEventListener('click', () => applyTheme(!dark, true));
+applyTheme(dark, false);
 
 // ---- Boot ------------------------------------------------------------------
 // Earlier versions kept a private tank in this browser; that feature is gone, so clear its data.

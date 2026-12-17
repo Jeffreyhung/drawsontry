@@ -7,10 +7,22 @@
   --paper: #ffffff;
   --panel: #f3f3f3;
   --muted: #8a8a8a;
+  --disabled: #b5b5b5;
+  --disabled-line: #c9c9c9;
+  color-scheme: light;
   /* Uneven corner radii make straight CSS borders look drawn by hand. */
   --wobble-a: 14px 22px 12px 24px / 22px 12px 24px 14px;
   --wobble-b: 22px 12px 24px 14px / 12px 24px 14px 22px;
   --wobble-c: 22px 34px 26px 38px / 36px 24px 40px 22px;
+}
+[data-theme="dark"] {
+  --ink: #f2f2f2;
+  --paper: #121212;
+  --panel: #1e1e1e;
+  --muted: #9a9a9a;
+  --disabled: #5c5c5c;
+  --disabled-line: #444444;
+  color-scheme: dark;
 }
 * { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; }
@@ -23,7 +35,8 @@ body {
 }
 [hidden] { display: none !important; }
 
-.hero { background: var(--panel); text-align: center; padding: 36px 16px 30px; }
+.hero { position: relative; background: var(--panel); text-align: center; padding: 52px 16px 30px; }
+.hero button.theme-toggle { position: absolute; top: 12px; right: 12px; margin: 0; }
 h1 { font-size: clamp(2rem, 7vw, 3.2rem); font-weight: 700; line-height: 1.05; margin: 0; letter-spacing: .01em; }
 h2 { font-size: 1.6rem; font-weight: 700; margin: 0; }
 .sub { margin: 8px 0 0; color: var(--muted); font-size: 1.25rem; }
@@ -68,9 +81,9 @@ button {
 button:hover:not(:disabled) { transform: rotate(-1.5deg); }
 button:active:not(:disabled) { transform: scale(.97); }
 button:focus-visible { outline: 2px dashed var(--ink); outline-offset: 3px; }
-button:disabled { color: #b5b5b5; border-color: #c9c9c9; cursor: not-allowed; }
-button.primary { background: var(--ink); color: #fff; }
-button.primary:disabled { background: #cfcfcf; border-color: #cfcfcf; color: #fff; }
+button:disabled { color: var(--disabled); border-color: var(--disabled-line); cursor: not-allowed; }
+button.primary { background: var(--ink); color: var(--paper); }
+button.primary:disabled { background: var(--disabled-line); border-color: var(--disabled-line); color: var(--paper); }
 button.small { padding: 4px 14px; font-size: 1.05rem; }
 .hero button.small { margin-top: 14px; }
 

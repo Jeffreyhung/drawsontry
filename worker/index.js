@@ -5,7 +5,9 @@ const MIN_SCORE = 50;            // must look like the logo to be published
 const MAX_BODY = 64 * 1024;      // bytes
 const PER_HOUR = 6;              // submissions per visitor
 const PER_DAY = 20;
-const GLOBAL_PER_DAY = 3000;     // whole-site ceiling, protects the database quota
+const GLOBAL_PER_DAY = 500;      // whole-site ceiling, protects the database quota
+const MAX_STORED = 20000;        // oldest drawings beyond this are deleted (bounds storage)
+const LIST_CACHE_SECONDS = 30;   // community list is served from the edge cache
 const REPORTS_PER_DAY = 20;      // reports per visitor
 const REPORTS_TO_HIDE = 3;       // distinct reporters before a drawing is hidden
 const LIST_SIZE = 60;
@@ -17,17 +19,20 @@ const json = (body, status = 200, extra = {}) => new Response(JSON.stringify(bod
     'Content-Type': 'application/json; charset=utf-8',
     'Cache-Control': 'no-store',
     'X-Content-Type-Options': 'nosniff',
+    'Content-Security-Policy': "default-src 'none'; frame-ancestors 'none'",
+    'Cross-Origin-Resource-Policy': 'same-origin',
+    'Referrer-Policy': 'no-referrer',
     ...extra,
   },
 });
 const fail = (status, error) => json({ error }, status);
 
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     const url = new URL(request.url);
     if (!url.pathname.startsWith('/api/')) return fail(404, 'not_found');
     try {
-      return await route(request, env, url);
+      return await route(request, env, url, ctx);
     } catch (err) {
       console.error(err);
       return fail(500, 'server_error'); // never leak internals
@@ -35,27 +40,35 @@ export default {
   },
 };
 
-async function route(request, env, url) {
+async function route(request, env, url, ctx) {
   const { pathname } = url, method = request.method;
 
   if (pathname === '/api/config' && method === 'GET') {
     return json({ siteKey: env.TURNSTILE_SITE_KEY || '', minScore: MIN_SCORE },
       200, { 'Cache-Control': 'public, max-age=300' });
   }
-  if (pathname === '/api/drawings' && method === 'GET') return list(env, url);
+  if (pathname === '/api/drawings' && method === 'GET') return list(env, url, ctx);
   if (pathname === '/api/drawings' && method === 'POST') return submit(request, env, url);
   const m = /^\/api\/drawings\/(\d{1,12})\/report$/.exec(pathname);
   if (m && method === 'POST') return report(request, env, url, Number(m[1]));
   return fail(404, 'not_found');
 }
 
-async function list(env, url) {
-  const order = url.searchParams.get('sort') === 'top' ? 'score DESC, t DESC' : 't DESC';
+async function list(env, url, ctx) {
+  // The cache key is built from a whitelist, so junk query strings cannot bypass the cache.
+  const sort = url.searchParams.get('sort') === 'top' ? 'top' : 'recent';
+  const cacheKey = new Request(url.origin + '/api/drawings?sort=' + sort);
+  const cached = await caches.default.match(cacheKey);
+  if (cached) return cached;
+
+  const order = sort === 'top' ? 'score DESC, t DESC' : 't DESC';
   const { results } = await env.DB
     .prepare(`SELECT id, strokes, score, t FROM drawings WHERE hidden = 0 ORDER BY ${order} LIMIT ?1`)
     .bind(LIST_SIZE).all();
   const drawings = results.map((r) => ({ id: r.id, strokes: JSON.parse(r.strokes), score: r.score, t: r.t }));
-  return json({ drawings }, 200, { 'Cache-Control': 'public, max-age=20' });
+  const res = json({ drawings }, 200, { 'Cache-Control': `public, max-age=${LIST_CACHE_SECONDS}` });
+  ctx.waitUntil(caches.default.put(cacheKey, res.clone()));
+  return res;
 }
 
 async function submit(request, env, url) {
@@ -66,14 +79,8 @@ async function submit(request, env, url) {
   const strokes = sanitizeStrokes(body.strokes);
   if (!strokes) return fail(400, 'invalid_drawing');
 
-  const now = Date.now();
-  const mine = await env.DB
-    .prepare('SELECT COALESCE(SUM(t > ?1), 0) AS h, COUNT(*) AS d FROM drawings WHERE ip_hash = ?2 AND t > ?3')
-    .bind(now - HOUR, ipHash, now - DAY).first();
-  if (mine.h >= PER_HOUR || mine.d >= PER_DAY) return fail(429, 'rate_limited');
-  const all = await env.DB.prepare('SELECT COUNT(*) AS n FROM drawings WHERE t > ?1').bind(now - DAY).first();
-  if (all.n >= GLOBAL_PER_DAY) return fail(429, 'tank_full_today');
-
+  // Order matters: the bot check and the score cost no database work, so a flood of
+  // junk requests cannot burn the database quota.
   const human = await verifyHuman(request, env, url, body.token);
   if (human !== true) return human;
 
@@ -81,19 +88,38 @@ async function submit(request, env, url) {
   const points = score(strokes);
   if (points < MIN_SCORE) return fail(422, 'not_logo_enough');
 
+  const now = Date.now(), day = new Date(now).toISOString().slice(0, 10);
+  const mine = await env.DB
+    .prepare('SELECT COALESCE(SUM(t > ?1), 0) AS h, COUNT(*) AS d FROM drawings WHERE ip_hash = ?2 AND t > ?3')
+    .bind(now - HOUR, ipHash, now - DAY).first();
+  if (mine.h >= PER_HOUR || mine.d >= PER_DAY) return fail(429, 'rate_limited');
+  const today = await env.DB.prepare('SELECT n FROM daily WHERE day = ?1').bind(day).first();
+  if (today && today.n >= GLOBAL_PER_DAY) return fail(429, 'tank_full_today');
+
   const text = JSON.stringify(strokes);
   const digest = await sha256Hex(text);
   const res = await env.DB
     .prepare('INSERT OR IGNORE INTO drawings (strokes, score, t, ip_hash, digest) VALUES (?1, ?2, ?3, ?4, ?5)')
     .bind(text, points, now, ipHash, digest).run();
   if (!res.meta.changes) return fail(409, 'duplicate');
+  const id = res.meta.last_row_id;
+
+  await env.DB.batch([
+    env.DB.prepare('INSERT INTO daily (day, n) VALUES (?1, 1) ON CONFLICT (day) DO UPDATE SET n = n + 1').bind(day),
+    // Storage cap: ids only ever grow, so this drops everything older than the newest MAX_STORED.
+    env.DB.prepare('DELETE FROM drawings WHERE id <= ?1').bind(id - MAX_STORED),
+    env.DB.prepare('DELETE FROM reports WHERE drawing_id <= ?1').bind(id - MAX_STORED),
+  ]);
 
   // Forget who drew what after a week (only kept that long for rate limiting).
   if (Math.random() < 0.05) {
-    await env.DB.prepare('UPDATE drawings SET ip_hash = NULL WHERE ip_hash IS NOT NULL AND t < ?1').bind(now - 7 * DAY).run();
-    await env.DB.prepare('DELETE FROM reports WHERE t < ?1').bind(now - 30 * DAY).run();
+    await env.DB.batch([
+      env.DB.prepare('UPDATE drawings SET ip_hash = NULL WHERE ip_hash IS NOT NULL AND t < ?1').bind(now - 7 * DAY),
+      env.DB.prepare('DELETE FROM reports WHERE t < ?1').bind(now - 30 * DAY),
+      env.DB.prepare('DELETE FROM daily WHERE day < ?1').bind(new Date(now - 30 * DAY).toISOString().slice(0, 10)),
+    ]);
   }
-  return json({ id: res.meta.last_row_id, score: points, t: now }, 201);
+  return json({ id, score: points, t: now }, 201);
 }
 
 async function report(request, env, url, id) {
@@ -133,7 +159,17 @@ async function guardWrite(request, env, url) {
   if (!body || typeof body !== 'object' || Array.isArray(body)) return { response: fail(400, 'bad_json') };
 
   const ip = request.headers.get('CF-Connecting-IP') || '0.0.0.0';
-  return { body, ipHash: await hmacHex(env.IP_SALT, ip) };
+  return { body, ipHash: await hmacHex(env.IP_SALT, visitorKey(ip)) };
+}
+
+// One IPv6 customer usually controls a whole /64, so limits are applied per /64, not per address.
+function visitorKey(ip) {
+  if (!ip.includes(':')) return ip;
+  const [head, tail] = ip.split('::');
+  const h = head ? head.split(':') : [];
+  const t = tail ? tail.split(':') : [];
+  const groups = ip.includes('::') ? [...h, ...Array(Math.max(0, 8 - h.length - t.length)).fill('0'), ...t] : h;
+  return groups.slice(0, 4).map((g) => (parseInt(g, 16) || 0).toString(16)).join(':') + '::/64';
 }
 
 async function readLimited(request, max) {
@@ -156,7 +192,9 @@ async function readLimited(request, max) {
 // Returns true, or an error Response. Fails closed if Turnstile is not configured.
 async function verifyHuman(request, env, url, token) {
   if (!env.TURNSTILE_SECRET) {
-    if (env.ALLOW_NO_TURNSTILE === 'true') return true; // local development only
+    // Local development only: ignored on any real hostname even if the variable is set by mistake.
+    const local = url.hostname === 'localhost' || url.hostname === '127.0.0.1';
+    if (env.ALLOW_NO_TURNSTILE === 'true' && local) return true;
     console.error('TURNSTILE_SECRET is not set');
     return fail(503, 'not_configured');
   }
@@ -164,8 +202,9 @@ async function verifyHuman(request, env, url, token) {
   const form = new URLSearchParams({ secret: env.TURNSTILE_SECRET, response: token });
   const ip = request.headers.get('CF-Connecting-IP');
   if (ip) form.set('remoteip', ip);
-  const res = await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify', { method: 'POST', body: form });
-  if (!res.ok) return fail(503, 'human_check_unavailable');
+  const res = await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify', { method: 'POST', body: form, signal: AbortSignal.timeout(5000) })
+    .catch(() => null);
+  if (!res || !res.ok) return fail(503, 'human_check_unavailable');
   const out = await res.json();
   if (out.success !== true || out.hostname !== url.hostname) return fail(403, 'human_check_failed');
   return true;

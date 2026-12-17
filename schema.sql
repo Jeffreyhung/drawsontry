@@ -11,7 +11,6 @@ CREATE TABLE IF NOT EXISTS drawings (
 CREATE INDEX IF NOT EXISTS idx_drawings_recent ON drawings (hidden, t DESC);
 CREATE INDEX IF NOT EXISTS idx_drawings_top    ON drawings (hidden, score DESC, t DESC);
 CREATE INDEX IF NOT EXISTS idx_drawings_ip     ON drawings (ip_hash, t);
-CREATE INDEX IF NOT EXISTS idx_drawings_t      ON drawings (t);
 
 CREATE TABLE IF NOT EXISTS reports (
   drawing_id INTEGER NOT NULL,
@@ -20,3 +19,9 @@ CREATE TABLE IF NOT EXISTS reports (
   PRIMARY KEY (drawing_id, ip_hash)
 );
 CREATE INDEX IF NOT EXISTS idx_reports_ip ON reports (ip_hash, t);
+
+-- One row per day: lets the site-wide daily limit be checked by reading a single row.
+CREATE TABLE IF NOT EXISTS daily (
+  day TEXT    PRIMARY KEY,            -- YYYY-MM-DD (UTC)
+  n   INTEGER NOT NULL
+);

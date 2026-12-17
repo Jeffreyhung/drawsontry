@@ -1,7 +1,6 @@
 // Community tank API. Static files are served by Cloudflare directly; only /api/* reaches this code.
-import { sanitizeStrokes, score } from '../public/score.js';
+import { COMMUNITY_MIN_SCORE as MIN_SCORE, sanitizeStrokes, score } from '../public/score.js';
 
-const MIN_SCORE = 50;            // must look like the logo to be published
 const MAX_BODY = 64 * 1024;      // bytes
 const PER_HOUR = 6;              // submissions per visitor
 const PER_DAY = 20;
@@ -9,6 +8,7 @@ const GLOBAL_PER_DAY = 500;      // whole-site ceiling, protects the database qu
 const MAX_STORED = 20000;        // oldest drawings beyond this are deleted (bounds storage)
 const LIST_CACHE_SECONDS = 30;   // community list is served from the edge cache
 const REPORTS_PER_DAY = 20;      // reports per visitor
+const GLOBAL_REPORTS_PER_DAY = 1000; // whole-site ceiling on reports
 const REPORTS_TO_HIDE = 3;       // distinct reporters before a drawing is hidden
 const LIST_SIZE = 60;
 const HOUR = 3600e3, DAY = 24 * HOUR;
@@ -43,9 +43,12 @@ export default {
 async function route(request, env, url, ctx) {
   const { pathname } = url, method = request.method;
 
-  if (pathname === '/api/config' && method === 'GET') {
-    return json({ siteKey: env.TURNSTILE_SITE_KEY || '', minScore: MIN_SCORE },
-      200, { 'Cache-Control': 'public, max-age=300' });
+  // First line of defence: a per-visitor limiter that needs no database work.
+  // Limits are in wrangler.jsonc (reads per minute, writes per minute).
+  const limiter = method === 'GET' ? env.READ_LIMITER : env.WRITE_LIMITER;
+  if (limiter) {
+    const { success } = await limiter.limit({ key: visitorKey(request.headers.get('CF-Connecting-IP') || '0.0.0.0') });
+    if (!success) return json({ error: 'slow_down' }, 429, { 'Retry-After': '60' });
   }
   if (pathname === '/api/drawings' && method === 'GET') return list(env, url, ctx);
   if (pathname === '/api/drawings' && method === 'POST') return submit(request, env, url);
@@ -116,7 +119,7 @@ async function submit(request, env, url) {
     await env.DB.batch([
       env.DB.prepare('UPDATE drawings SET ip_hash = NULL WHERE ip_hash IS NOT NULL AND t < ?1').bind(now - 7 * DAY),
       env.DB.prepare('DELETE FROM reports WHERE t < ?1').bind(now - 30 * DAY),
-      env.DB.prepare('DELETE FROM daily WHERE day < ?1').bind(new Date(now - 30 * DAY).toISOString().slice(0, 10)),
+      env.DB.prepare('DELETE FROM daily WHERE day NOT IN (?1, ?2)').bind(day, 'reports:' + day),
     ]);
   }
   return json({ id, score: points, t: now }, 201);
@@ -132,15 +135,21 @@ async function report(request, env, url, id) {
     .bind(ipHash, now - DAY).first();
   if (mine.n >= REPORTS_PER_DAY) return fail(429, 'rate_limited');
 
+  const day = 'reports:' + new Date(now).toISOString().slice(0, 10);
+  const today = await env.DB.prepare('SELECT n FROM daily WHERE day = ?1').bind(day).first();
+  if (today && today.n >= GLOBAL_REPORTS_PER_DAY) return fail(429, 'rate_limited');
+
   const exists = await env.DB.prepare('SELECT 1 AS ok FROM drawings WHERE id = ?1').bind(id).first();
   if (!exists) return fail(404, 'not_found');
 
   const ins = await env.DB.prepare('INSERT OR IGNORE INTO reports (drawing_id, ip_hash, t) VALUES (?1, ?2, ?3)')
     .bind(id, ipHash, now).run();
   if (ins.meta.changes) {
-    await env.DB
-      .prepare('UPDATE drawings SET reports = reports + 1, hidden = CASE WHEN reports + 1 >= ?2 THEN 1 ELSE hidden END WHERE id = ?1')
-      .bind(id, REPORTS_TO_HIDE).run();
+    await env.DB.batch([
+      env.DB.prepare('UPDATE drawings SET reports = reports + 1, hidden = CASE WHEN reports + 1 >= ?2 THEN 1 ELSE hidden END WHERE id = ?1')
+        .bind(id, REPORTS_TO_HIDE),
+      env.DB.prepare('INSERT INTO daily (day, n) VALUES (?1, 1) ON CONFLICT (day) DO UPDATE SET n = n + 1').bind(day),
+    ]);
   }
   return json({ ok: true });
 }

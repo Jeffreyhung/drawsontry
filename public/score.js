@@ -1,6 +1,7 @@
 // Shared by the browser and the Worker: validation + similarity scoring.
 // Pure JS (no canvas) so the server can re-score every submission itself.
 export const LIMITS = { maxStrokes: 80, maxPoints: 2500 };
+export const COMMUNITY_MIN_SCORE = 50; // must look like the logo to be published
 
 const N = 64, PAD = 5, BOX = N - PAD * 2;
 const RADIUS = 2.5;       // half pen width on the grid

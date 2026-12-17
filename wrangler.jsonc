@@ -7,10 +7,11 @@
     // Static files never invoke the Worker; only the API does.
     "run_worker_first": ["/api/*"]
   },
-  "vars": {
-    // Public Turnstile site key (the secret key goes in `wrangler secret put TURNSTILE_SECRET`).
-    "TURNSTILE_SITE_KEY": ""
-  },
+  // Per-visitor request limits, enforced before any database work. period is in seconds.
+  "ratelimits": [
+    { "name": "READ_LIMITER",  "namespace_id": "1001", "simple": { "limit": 30, "period": 60 } },
+    { "name": "WRITE_LIMITER", "namespace_id": "1002", "simple": { "limit": 10, "period": 60 } }
+  ],
   "d1_databases": [
     { "binding": "DB", "database_name": "draw-the-logo", "database_id": "REPLACE_WITH_YOUR_D1_ID" }
   ]

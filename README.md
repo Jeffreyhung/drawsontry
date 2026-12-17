@@ -20,7 +20,7 @@ Local runs use `.dev.vars`, which turns the bot check off. Never set `ALLOW_NO_T
 1. Log in: `npx wrangler login`
 2. Create the database: `npx wrangler d1 create draw-the-logo` and paste the printed `database_id` into `wrangler.jsonc`.
 3. Create the tables: `npx wrangler d1 execute draw-the-logo --remote --file schema.sql`
-4. In the Cloudflare dashboard, create a Turnstile widget for your domain. Put the **site key** in `wrangler.jsonc` (`TURNSTILE_SITE_KEY`).
+4. In the Cloudflare dashboard, create a Turnstile widget for your domain. Put the **site key** in `public/config.json` (`siteKey`). It is public by design.
 5. Store the secrets (you are prompted for each value; they are never written to disk):
    - `npx wrangler secret put TURNSTILE_SECRET` (the Turnstile secret key)
    - `npx wrangler secret put IP_SALT` (any long random string, e.g. from `openssl rand -hex 32`)
@@ -48,3 +48,4 @@ Set `hidden = 0` to restore a drawing that was reported unfairly.
 
 50%+ match to publish, 6 shares/hour and 20/day per visitor, 500/day site-wide, newest 20,000 drawings kept, 64 KB per request.
 The community list is cached at the edge for 30 seconds.
+Per-visitor request limits (30 reads and 10 writes per minute) are in `wrangler.jsonc`; 1000 reports/day site-wide.

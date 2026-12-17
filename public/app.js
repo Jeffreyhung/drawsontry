@@ -1,4 +1,4 @@
-import { COMMUNITY_MIN_SCORE, LIMITS, bounds, sanitizeStrokes, score } from './score.js';
+import { COMMUNITY_MIN_SCORE, LIMITS, PALETTE, bounds, normalizeColors, sanitizeStrokes, score } from './score.js';
 
 const LOGO_PATH = 'M29,2.26a4.67,4.67,0,0,0-8,0L14.42,13.53A32.21,32.21,0,0,1,32.17,40.19H27.55A27.68,27.68,0,0,0,12.09,17.47L6,28a15.92,15.92,0,0,1,9.23,12.17H4.62A.76.76,0,0,1,4,39.06l2.94-5a10.74,10.74,0,0,0-3.36-1.9l-2.91,5a4.54,4.54,0,0,0,1.69,6.24A4.66,4.66,0,0,0,4.62,44H19.15a19.4,19.4,0,0,0-8-17.31l2.31-4A23.87,23.87,0,0,1,23.76,44H36.07a35.88,35.88,0,0,0-16.41-31.8l4.67-8a.77.77,0,0,1,1.05-.27c.53.29,20.29,34.77,20.66,35.17a.76.76,0,0,1-.68,1.13H40.6q.09,1.91,0,3.81h4.78A4.59,4.59,0,0,0,50,39.43a4.49,4.49,0,0,0-.62-2.28Z';
 const LOGO_W = 50, LOGO_H = 44;
@@ -26,12 +26,23 @@ function traceStrokes(ctx, strokes) {
   }
 }
 
+// Each stroke is painted in its own palette colour.
+function paintStrokes(ctx, strokes, colors) {
+  for (let i = 0; i < strokes.length; i++) {
+    ctx.strokeStyle = (PALETTE[colors[i]] || PALETTE[0]).hex;
+    traceStrokes(ctx, [strokes[i]]);
+    ctx.stroke();
+  }
+}
+
 // ---- Drawing pad -----------------------------------------------------------
 const pad = $('pad'), pctx = pad.getContext('2d');
 const meterFill = $('meterFill'), verdict = $('verdict');
 const saveBtn = $('save'), undoBtn = $('undo'), clearBtn = $('clear');
 
 let strokes = [];      // [[ [x,y], ... ], ...] in 0..1 pad coordinates
+let colors = [];       // palette index per stroke
+let brush = 0;         // palette index in use
 let current = null;
 let currentScore = 0;
 
@@ -43,9 +54,7 @@ function drawPad() {
   pctx.save();
   pctx.scale(pad.width, pad.width);
   pctx.lineWidth = 0.03; pctx.lineCap = 'round'; pctx.lineJoin = 'round';
-  pctx.strokeStyle = INK;
-  traceStrokes(pctx, strokes);
-  pctx.stroke();
+  paintStrokes(pctx, strokes, colors);
   pctx.restore();
 }
 
@@ -79,6 +88,7 @@ pad.addEventListener('pointerdown', (e) => {
   pad.setPointerCapture(e.pointerId);
   current = [pos(e)];
   strokes.push(current);
+  colors.push(brush);
   drawPad();
 });
 pad.addEventListener('pointermove', (e) => {
@@ -93,8 +103,25 @@ const endStroke = () => { if (current) { current = null; refresh(); } };
 pad.addEventListener('pointerup', endStroke);
 pad.addEventListener('pointercancel', endStroke);
 
-undoBtn.addEventListener('click', () => { strokes.pop(); refresh(); });
-clearBtn.addEventListener('click', () => { strokes = []; refresh(); });
+undoBtn.addEventListener('click', () => { strokes.pop(); colors.pop(); refresh(); });
+clearBtn.addEventListener('click', () => { strokes = []; colors = []; refresh(); });
+
+// Brush colour swatches. Colours are set through the DOM, not inline HTML, to stay within the CSP.
+const swatches = PALETTE.map((c, i) => {
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.className = 'swatch';
+  b.style.background = c.hex;
+  b.title = c.name;
+  b.setAttribute('aria-label', c.name);
+  b.setAttribute('aria-pressed', String(i === brush));
+  b.addEventListener('click', () => {
+    brush = i;
+    swatches.forEach((s, j) => s.setAttribute('aria-pressed', String(j === i)));
+  });
+  $('palette').appendChild(b);
+  return b;
+});
 
 // Peek at the reference while the button is held.
 const peek = $('peek'), peekBtn = $('peekBtn');
@@ -119,14 +146,14 @@ function loadMine() {
     const out = [];
     for (const d of raw.slice(0, MAX_SAVED)) {
       const clean = d && typeof d === 'object' ? sanitizeStrokes(d.strokes) : null;
-      if (clean) out.push({ strokes: clean, t: Number.isFinite(Number(d.t)) ? Number(d.t) : 0, shared: d.shared === true });
+      if (clean) out.push({ strokes: clean, colors: d.colors, t: Number.isFinite(Number(d.t)) ? Number(d.t) : 0, shared: d.shared === true });
     }
     return out;
   } catch { return []; }
 }
 function persist() {
   try {
-    localStorage.setItem(STORE_KEY, JSON.stringify(mine.map((s) => ({ strokes: s.strokes, t: s.t, shared: s.shared }))));
+    localStorage.setItem(STORE_KEY, JSON.stringify(mine.map((s) => ({ strokes: s.strokes, colors: s.colors, t: s.t, shared: s.shared }))));
   } catch { /* storage full or blocked: drawings just won't persist */ }
 }
 
@@ -178,10 +205,12 @@ async function shareSwimmer(s) {
   if (token === null) { say('Saved to Mine. Finish the "are you human" check above, then press Share.'); return; }
   s.sharing = true; updateTankUi();
   try {
-    const out = await post('/api/drawings', { strokes: s.strokes, token });
+    const out = await post('/api/drawings', { strokes: s.strokes, colors: s.colors, token });
     s.shared = true;
     persist();
-    community.unshift(makeSwimmer({ id: out.id, strokes: s.strokes, t: out.t }));
+    const fresh = makeSwimmer({ id: out.id, strokes: s.strokes, colors: s.colors, t: out.t });
+    community.unshift(fresh);
+    if (selected === s) { view = 'community'; selected = fresh; } // show it where everyone sees it
     say('Shared! It is now swimming in the community tank.');
   } catch (err) {
     say(err.message);
@@ -200,7 +229,7 @@ async function loadCommunity() {
       // Server data is validated like any other input before it is drawn.
       const clean = d && typeof d === 'object' ? sanitizeStrokes(d.strokes) : null;
       if (clean && Number.isSafeInteger(d.id) && !reported.has(d.id)) {
-        list.push(makeSwimmer({ id: d.id, strokes: clean, t: Number(d.t) || 0 }));
+        list.push(makeSwimmer({ id: d.id, strokes: clean, colors: d.colors, t: Number(d.t) || 0 }));
       }
     }
     community = list;
@@ -224,7 +253,7 @@ let mine = [], community = [], view = 'mine', selected = null, notice = '';
 const active = () => (view === 'community' ? community : mine);
 function say(text) { notice = text; updateTankUi(); }
 
-function renderSprite(list, px, bg) {
+function renderSprite(list, colors, px, bg) {
   const c = document.createElement('canvas');
   c.width = c.height = px;
   const ctx = c.getContext('2d');
@@ -234,18 +263,17 @@ function renderSprite(list, px, bg) {
   ctx.translate((px - b.w * s) / 2 - b.x0 * s, (px - b.h * s) / 2 - b.y0 * s);
   ctx.scale(s, s);
   ctx.lineWidth = (px * 0.045) / s; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-  ctx.strokeStyle = INK;
-  traceStrokes(ctx, list);
-  ctx.stroke();
+  paintStrokes(ctx, list, colors);
   return c;
 }
 
 function makeSwimmer(d) {
   const size = 70 + Math.random() * 40, a = Math.random() * Math.PI * 2, v = 0.25 + Math.random() * 0.35;
+  const cols = normalizeColors(d.colors, d.strokes.length); // validated: palette indexes only
   return {
-    id: d.id, strokes: d.strokes, t: d.t, shared: d.shared === true, sharing: false,
+    id: d.id, strokes: d.strokes, colors: cols, t: d.t, shared: d.shared === true, sharing: false,
     score: score(d.strokes), // always computed locally, never taken from stored data
-    sprite: renderSprite(d.strokes, SPRITE), size,
+    sprite: renderSprite(d.strokes, cols, SPRITE), size,
     x: size / 2 + Math.random() * (TW - size), y: size / 2 + Math.random() * (TH - size),
     vx: Math.cos(a) * v, vy: Math.sin(a) * v * 0.6, phase: Math.random() * 10,
   };
@@ -328,15 +356,15 @@ tank.addEventListener('click', (e) => {
 saveBtn.addEventListener('click', () => {
   const clean = sanitizeStrokes(strokes);
   if (!clean) return;
-  const s = makeSwimmer({ strokes: clean, t: Date.now() });
+  const s = makeSwimmer({ strokes: clean, colors, t: Date.now() });
   mine.push(s);
   if (mine.length > MAX_SAVED) mine.shift();
-  strokes = [];
+  strokes = []; colors = [];
   persist(); refresh();
   setView('mine');
   selected = s;
   updateTankUi();
-  tank.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'center' });
+  showStage(false); // the tank takes over; "Draw another" brings the pad back
   if (api.on && shareBox.checked) shareSwimmer(s);
 });
 
@@ -368,7 +396,7 @@ emptyBtn.addEventListener('click', () => {
 downloadBtn.addEventListener('click', () => {
   const s = selected;
   if (!s) return;
-  renderSprite(s.strokes, 800, '#ffffff').toBlob((blob) => {
+  renderSprite(s.strokes, s.colors, 800, '#ffffff').toBlob((blob) => {
     if (!blob) return;
     const url = URL.createObjectURL(blob), a = document.createElement('a');
     a.href = url; a.download = 'my-logo-' + s.score + '.png';
@@ -376,6 +404,16 @@ downloadBtn.addEventListener('click', () => {
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }, 'image/png');
 });
+
+// After a drawing is released the pad is hidden so the tank is the main view.
+const stage = $('stage'), drawMore = $('drawMore');
+function showStage(on) {
+  stage.hidden = !on;
+  drawMore.hidden = on;
+  if (on) sizePad(); // the canvas has no size while hidden
+  window.scrollTo({ top: 0, behavior: reduceMotion ? 'auto' : 'smooth' });
+}
+drawMore.addEventListener('click', () => showStage(true));
 
 // ---- Boot ------------------------------------------------------------------
 mine = loadMine().map(makeSwimmer);

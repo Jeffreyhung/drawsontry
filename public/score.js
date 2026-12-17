@@ -1,6 +1,29 @@
 // Shared by the browser and the Worker: validation + similarity scoring.
 // Pure JS (no canvas) so the server can re-score every submission itself.
 export const LIMITS = { maxStrokes: 80, maxPoints: 2500 };
+
+// Brush colours. Drawings store an index into this list per stroke, never a colour string,
+// so untrusted data can only ever pick one of these.
+export const PALETTE = [
+  { name: 'Ink', hex: '#1b1525' },
+  { name: 'Purple', hex: '#6c4fd8' },
+  { name: 'Pink', hex: '#e1567c' },
+  { name: 'Orange', hex: '#f0803c' },
+  { name: 'Yellow', hex: '#e0a800' },
+  { name: 'Green', hex: '#2ba185' },
+  { name: 'Blue', hex: '#3c74dd' },
+];
+
+// Always returns one valid palette index per stroke; anything invalid becomes the default ink.
+export function normalizeColors(input, count) {
+  const out = new Array(count).fill(0);
+  if (!Array.isArray(input) || input.length !== count) return out;
+  for (let i = 0; i < count; i++) {
+    const c = input[i];
+    if (Number.isInteger(c) && c >= 0 && c < PALETTE.length) out[i] = c;
+  }
+  return out;
+}
 // Minimum match (0-100) a drawing needs to join the community tank. 0 = no requirement.
 // The browser and the Worker both read this one value.
 export const COMMUNITY_MIN_SCORE = 0;

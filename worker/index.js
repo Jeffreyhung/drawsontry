@@ -1,5 +1,5 @@
 // Community tank API. Static files are served by Cloudflare directly; only /api/* reaches this code.
-import { COMMUNITY_MIN_SCORE as MIN_SCORE, sanitizeStrokes, score } from '../public/score.js';
+import { COMMUNITY_MIN_SCORE as MIN_SCORE, normalizeColors, sanitizeStrokes, score } from '../public/score.js';
 
 const MAX_BODY = 64 * 1024;      // bytes
 const PER_HOUR = 6;              // submissions per visitor
@@ -68,7 +68,11 @@ async function list(env, url, ctx) {
   const { results } = await env.DB
     .prepare(`SELECT id, strokes, score, t FROM drawings WHERE hidden = 0 ORDER BY ${order} LIMIT ?1`)
     .bind(LIST_SIZE).all();
-  const drawings = results.map((r) => ({ id: r.id, strokes: JSON.parse(r.strokes), score: r.score, t: r.t }));
+  const drawings = results.map((r) => {
+    // Rows saved before brush colours existed hold a bare array of strokes.
+    const v = JSON.parse(r.strokes), strokes = Array.isArray(v) ? v : v.s;
+    return { id: r.id, strokes, colors: normalizeColors(Array.isArray(v) ? null : v.c, strokes.length), score: r.score, t: r.t };
+  });
   const res = json({ drawings }, 200, { 'Cache-Control': `public, max-age=${LIST_CACHE_SECONDS}` });
   ctx.waitUntil(caches.default.put(cacheKey, res.clone()));
   return res;
@@ -99,7 +103,7 @@ async function submit(request, env, url) {
   const today = await env.DB.prepare('SELECT n FROM daily WHERE day = ?1').bind(day).first();
   if (today && today.n >= GLOBAL_PER_DAY) return fail(429, 'tank_full_today');
 
-  const text = JSON.stringify(strokes);
+  const text = JSON.stringify({ s: strokes, c: normalizeColors(body.colors, strokes.length) });
   const digest = await sha256Hex(text);
   const res = await env.DB
     .prepare('INSERT OR IGNORE INTO drawings (strokes, score, t, ip_hash, digest) VALUES (?1, ?2, ?3, ?4, ?5)')

@@ -74,7 +74,12 @@ footer { margin-top: 40px; color: var(--muted); font-size: .8rem; text-align: ce
 .share-row { width: min(100%, 480px); text-align: center; font-size: .95rem; }
 .share-row label { font-weight: 600; cursor: pointer; }
 .share-row .hint { margin: 2px 0 8px; color: var(--muted); font-size: .85rem; }
-#turnstile { display: flex; justify-content: center; }
+#turnstile { display: flex; justify-content: center; margin-top: 10px; }
+#turnstile:empty { display: none; }
+.palette { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; }
+.swatch { width: 32px; height: 32px; padding: 0; border-radius: 50%; border: 2px solid var(--ink); }
+.swatch[aria-pressed="true"] { outline: 3px solid var(--ink); outline-offset: 3px; }
+button.small { margin-top: 12px; padding: 4px 12px; font-size: .9rem; border-radius: 99px; }
 .tank-head { flex-wrap: wrap; gap: 8px; align-items: center; }
 .tabs { display: flex; gap: 6px; align-items: center; flex: 1; }
 .tabs button { padding: 4px 12px; border-radius: 99px; }

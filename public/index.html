@@ -5,22 +5,24 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://challenges.cloudflare.com; frame-src https://challenges.cloudflare.com; connect-src 'self'; style-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
-<title>Draw the Logo</title>
+<title>In memory of the Sentry logo</title>
 <meta name="description" content="Draw the Sentry logo from memory and see how close you get.">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <main>
   <header>
-    <h1>Draw the logo</h1>
-    <p class="sub">From memory. No peeking (okay, one peek).</p>
+    <h1>In memory of the Sentry logo</h1>
+    <p class="sub">Draw the logo from memory</p>
+    <button id="drawMore" type="button" class="small" hidden>Draw another</button>
   </header>
 
-  <section class="stage" aria-label="Drawing area">
+  <section class="stage" id="stage" aria-label="Drawing area">
     <div class="pad-wrap">
       <canvas id="pad" width="480" height="480" aria-label="Drawing canvas"></canvas>
       <canvas id="peek" width="480" height="480" hidden aria-hidden="true"></canvas>
     </div>
+    <div class="palette" id="palette" role="group" aria-label="Brush colour"></div>
     <div class="meter" role="status" aria-live="polite">
       <div class="meter-bar"><div id="meterFill"></div></div>
       <p id="verdict">Start drawing…</p>
@@ -28,13 +30,12 @@
     <div class="controls">
       <button id="undo" type="button">Undo</button>
       <button id="clear" type="button">Clear</button>
-      <button id="peekBtn" type="button" aria-pressed="false">Hold to peek</button>
+      <button id="peekBtn" type="button" aria-pressed="false" hidden>Hold to peek</button>
       <button id="save" type="button" class="primary" disabled>Release into the tank</button>
     </div>
     <div id="shareRow" class="share-row" hidden>
       <label><input type="checkbox" id="shareBox" checked> Also share to the public community tank</label>
       <p class="hint"><span id="minScoreNote" hidden>Needs a <span id="minScore">0</span>%+ match. </span>Shared drawings are anonymous and visible to everyone.</p>
-      <div id="turnstile"></div>
     </div>
   </section>
 
@@ -49,6 +50,7 @@
       <span id="tankCount"></span>
     </div>
     <canvas id="tank" width="960" height="420" aria-label="Your saved drawings floating in a tank"></canvas>
+    <div id="turnstile"></div>
     <div class="tank-info">
       <p id="tankInfo" role="status" aria-live="polite"></p>
       <div class="controls">

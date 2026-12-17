@@ -1,2 +1,49 @@
-# drawsontry
+# Draw the Logo
 
+Draw the logo from memory, get a similarity score, release it into a tank.
+Static front end in `public/`, community tank API in `worker/` (Cloudflare Worker + D1).
+
+## Run locally
+
+```bash
+npm install
+```
+
+```bash
+npm run dev
+```
+
+Local runs use `.dev.vars`, which turns the bot check off. Never set `ALLOW_NO_TURNSTILE` in production.
+
+## Deploy to Cloudflare
+
+1. Log in: `npx wrangler login`
+2. Create the database: `npx wrangler d1 create draw-the-logo` and paste the printed `database_id` into `wrangler.jsonc`.
+3. Create the tables: `npx wrangler d1 execute draw-the-logo --remote --file schema.sql`
+4. In the Cloudflare dashboard, create a Turnstile widget for your domain. Put the **site key** in `wrangler.jsonc` (`TURNSTILE_SITE_KEY`).
+5. Store the secrets (you are prompted for each value; they are never written to disk):
+   - `npx wrangler secret put TURNSTILE_SECRET` (the Turnstile secret key)
+   - `npx wrangler secret put IP_SALT` (any long random string, e.g. from `openssl rand -hex 32`)
+6. Deploy: `npm run deploy`
+
+Until both secrets are set, sharing is refused (the site fails closed); drawing and the private tank still work.
+
+Recommended extra: add a Cloudflare WAF rate limiting rule on `/api/*` as a second layer.
+
+## Moderation
+
+Three reports from different visitors hide a drawing automatically. To review or act by hand:
+
+```bash
+npx wrangler d1 execute draw-the-logo --remote --command "SELECT id, score, reports, hidden FROM drawings WHERE reports > 0"
+```
+
+```bash
+npx wrangler d1 execute draw-the-logo --remote --command "UPDATE drawings SET hidden = 1 WHERE id = 123"
+```
+
+Set `hidden = 0` to restore a drawing that was reported unfairly.
+
+## Limits (top of `worker/index.js`)
+
+50%+ match to publish, 6 shares/hour and 20/day per visitor, 3000/day site-wide, 64 KB per request.

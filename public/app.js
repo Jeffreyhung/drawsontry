@@ -244,7 +244,20 @@ async function loadTank() {
 // ---- Tank ------------------------------------------------------------------
 const tank = $('tank'), tctx = tank.getContext('2d');
 const tankInfo = $('tankInfo'), tankCount = $('tankCount'), reportBtn = $('report');
-const TW = tank.width, TH = tank.height, SPRITE = 160;
+const SPRITE = 160;
+// The tank fills the screen width, so its size follows the element, not a fixed canvas size.
+// TW/TH are in CSS pixels; K scales the drawings so they suit both phones and wide screens.
+let TW = 960, TH = 420, K = 1;
+function sizeTank() {
+  const r = tank.getBoundingClientRect();
+  if (!r.width || !r.height) return;
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  TW = r.width; TH = r.height;
+  K = Math.min(1.25, Math.max(0.55, TW / 900));
+  const w = Math.round(TW * dpr), h = Math.round(TH * dpr);
+  if (tank.width !== w || tank.height !== h) { tank.width = w; tank.height = h; }
+  tctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+}
 const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 const reported = new Set();
 let swimmers = [], selected = null, notice = '';
@@ -271,7 +284,7 @@ function makeSwimmer(d) {
     id: d.id, strokes: d.strokes, colors: cols, t: d.t,
     score: score(d.strokes), // always computed locally, never taken from received data
     sprite: renderSprite(d.strokes, cols, SPRITE), size,
-    x: size / 2 + Math.random() * (TW - size), y: size / 2 + Math.random() * (TH - size),
+    x: size / 2 + Math.random() * Math.max(1, TW - size), y: size / 2 + Math.random() * Math.max(1, TH - size),
     vx: Math.cos(a) * v * 0.7, vy: Math.sin(a) * v * 0.7, phase: Math.random() * 10,
     spin: (Math.random() - 0.5) * 0.3, // slow tumble, radians per second
   };
@@ -291,31 +304,33 @@ function updateTankUi() {
 }
 
 // Backdrop: a few doodled stars and a ringed planet, in faint pencil-grey line work.
-const stars = Array.from({ length: 34 }, () => ({
-  x: Math.random() * TW, y: Math.random() * TH, r: 3 + Math.random() * 6,
+const stars = Array.from({ length: 70 }, () => ({
+  x: Math.random(), y: Math.random(), r: 3 + Math.random() * 6, // x/y are fractions of the tank
   kind: Math.random() < 0.6 ? 'spark' : 'dot', phase: Math.random() * 6.28,
 }));
 function drawBackdrop(t) {
   tctx.save();
   tctx.lineWidth = 2; tctx.lineCap = 'round'; tctx.strokeStyle = dark ? '#474747' : '#c9c9c9';
-  for (const s of stars) {
-    const r = s.r * (reduceMotion ? 1 : 0.8 + 0.2 * Math.sin(t * 1.5 + s.phase));
+  const count = Math.min(stars.length, Math.round((TW * TH) / 14000)); // keep density even at any size
+  for (let i = 0; i < count; i++) {
+    const s = stars[i], x = s.x * TW, y = s.y * TH;
+    const r = s.r * K * (reduceMotion ? 1 : 0.8 + 0.2 * Math.sin(t * 1.5 + s.phase));
     tctx.beginPath();
     if (s.kind === 'spark') {
-      tctx.moveTo(s.x - r, s.y); tctx.lineTo(s.x + r, s.y);
-      tctx.moveTo(s.x, s.y - r); tctx.lineTo(s.x, s.y + r);
+      tctx.moveTo(x - r, y); tctx.lineTo(x + r, y);
+      tctx.moveTo(x, y - r); tctx.lineTo(x, y + r);
     } else {
-      tctx.arc(s.x, s.y, r * 0.3, 0, Math.PI * 2);
+      tctx.arc(x, y, r * 0.3, 0, Math.PI * 2);
     }
     tctx.stroke();
   }
   // Planet with a ring, tucked into the top-right corner.
-  const px = TW - 120, py = 95;
-  tctx.beginPath(); tctx.arc(px, py, 42, 0, Math.PI * 2); tctx.stroke();
-  tctx.beginPath(); tctx.ellipse(px, py, 78, 16, -0.35, 0.35, Math.PI * 2 - 0.9); tctx.stroke();
+  const px = TW - 120 * K, py = 95 * K;
+  tctx.beginPath(); tctx.arc(px, py, 42 * K, 0, Math.PI * 2); tctx.stroke();
+  tctx.beginPath(); tctx.ellipse(px, py, 78 * K, 16 * K, -0.35, 0.35, Math.PI * 2 - 0.9); tctx.stroke();
   // Crescent moon, bottom-left.
-  tctx.beginPath(); tctx.arc(90, TH - 80, 30, 0.6, Math.PI * 2 - 0.9); tctx.stroke();
-  tctx.beginPath(); tctx.arc(104, TH - 88, 24, 0.95, Math.PI * 2 - 1.45); tctx.stroke();
+  tctx.beginPath(); tctx.arc(90 * K, TH - 80 * K, 30 * K, 0.6, Math.PI * 2 - 0.9); tctx.stroke();
+  tctx.beginPath(); tctx.arc(104 * K, TH - 88 * K, 24 * K, 0.95, Math.PI * 2 - 1.45); tctx.stroke();
   tctx.restore();
 }
 
@@ -325,14 +340,14 @@ function frame(ms) {
   drawBackdrop(t);
   if (!swimmers.length) {
     tctx.fillStyle = '#8a8a8a';
-    tctx.font = '700 28px ' + FONT;
+    tctx.font = '700 ' + Math.round(Math.max(18, 28 * K)) + 'px ' + FONT;
     tctx.textAlign = 'center';
     tctx.fillText(api.on ? 'Space is empty. Draw something!' : 'Space is out of reach right now.', TW / 2, TH / 2);
   }
   for (const s of swimmers) {
-    if (!reduceMotion) {
-      s.x += s.vx; s.y += s.vy;
-      const h = s.size / 2;
+    const size = s.size * K, h = size / 2;
+    if (!reduceMotion) { s.x += s.vx; s.y += s.vy; }
+    { // keep everything inside the tank, including after the window is resized
       if (s.x < h) { s.x = h; s.vx = Math.abs(s.vx); }
       if (s.x > TW - h) { s.x = TW - h; s.vx = -Math.abs(s.vx); }
       if (s.y < h) { s.y = h; s.vy = Math.abs(s.vy); }
@@ -345,9 +360,9 @@ function frame(ms) {
     tctx.rotate(rot);
     if (s === selected) {
       tctx.strokeStyle = lineHex(); tctx.lineWidth = 2; tctx.setLineDash([7, 7]);
-      tctx.beginPath(); tctx.arc(0, 0, s.size * 0.62, 0, Math.PI * 2); tctx.stroke();
+      tctx.beginPath(); tctx.arc(0, 0, size * 0.62, 0, Math.PI * 2); tctx.stroke();
     }
-    tctx.drawImage(s.sprite, -s.size / 2, -s.size / 2, s.size, s.size);
+    tctx.drawImage(s.sprite, -h, -h, size, size);
     tctx.restore();
   }
   requestAnimationFrame(frame);
@@ -355,9 +370,9 @@ function frame(ms) {
 
 tank.addEventListener('click', (e) => {
   const r = tank.getBoundingClientRect();
-  const x = (e.clientX - r.left) * (TW / r.width), y = (e.clientY - r.top) * (TH / r.height);
+  const x = e.clientX - r.left, y = e.clientY - r.top;
   let hit = null;
-  for (const s of swimmers) if (Math.hypot(s.x - x, s.y - y) < s.size * 0.6) hit = s;
+  for (const s of swimmers) if (Math.hypot(s.x - x, s.y - y) < Math.max(22, s.size * K * 0.6)) hit = s;
   selected = hit; notice = '';
   updateTankUi();
 });
@@ -379,6 +394,7 @@ function showStage(on) {
   stage.hidden = !on;
   drawMore.hidden = on;
   if (on) { padStatus.textContent = ''; sizePad(); } // the canvas has no size while hidden
+  sizeTank();
   window.scrollTo({ top: 0, behavior: reduceMotion ? 'auto' : 'smooth' });
 }
 drawMore.addEventListener('click', () => showStage(true));
@@ -406,8 +422,8 @@ try { localStorage.removeItem('draw-the-logo:v1'); } catch { /* storage blocked 
 
 $('minScore').textContent = String(COMMUNITY_MIN_SCORE);
 $('minScoreNote').hidden = COMMUNITY_MIN_SCORE <= 0;
-window.addEventListener('resize', sizePad);
-sizePad(); refresh(); updateTankUi();
+window.addEventListener('resize', () => { sizePad(); sizeTank(); });
+sizePad(); sizeTank(); refresh(); updateTankUi();
 requestAnimationFrame(frame);
 
 // The tank switches on if the site's static config file is present.

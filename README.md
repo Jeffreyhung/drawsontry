@@ -21,10 +21,12 @@ Local runs use `.dev.vars`, which turns the bot check off. Never set `ALLOW_NO_T
 2. Create the database: `npx wrangler d1 create draw-the-logo` and paste the printed `database_id` into `wrangler.jsonc`.
 3. Create the tables: `npx wrangler d1 execute draw-the-logo --remote --file schema.sql`
 4. In the Cloudflare dashboard, create a Turnstile widget for your domain. Put the **site key** in `public/config.json` (`siteKey`). It is public by design.
-5. Store the secrets (you are prompted for each value; they are never written to disk):
+5. Deploy: `npm run deploy` (or connect this repo to the Worker in the dashboard so every push to `main` deploys).
+6. Store the secrets. The Worker must exist first, which is why this comes after the deploy. You are prompted for each value; they are never written to disk and take effect without a redeploy:
    - `npx wrangler secret put TURNSTILE_SECRET` (the Turnstile secret key)
    - `npx wrangler secret put IP_SALT` (any long random string, e.g. from `openssl rand -hex 32`)
-6. Deploy: `npm run deploy`
+
+The Worker is named `drawsontry` in `wrangler.jsonc`; that must match the Worker's name in the dashboard. The D1 database is named `draw-the-logo`.
 
 Until both secrets are set, sharing is refused (the site fails closed); drawing and the private tank still work.
 

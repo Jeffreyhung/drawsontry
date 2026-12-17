@@ -48,6 +48,6 @@ Set `hidden = 0` to restore a drawing that was reported unfairly.
 
 ## Limits (top of `worker/index.js`)
 
-50%+ match to publish, 6 shares/hour and 20/day per visitor, 500/day site-wide, newest 20,000 drawings kept, 64 KB per request.
+No minimum match to publish, 6 shares/hour and 20/day per visitor, 500/day site-wide, newest 20,000 drawings kept, 64 KB per request.
 The community list is cached at the edge for 30 seconds.
 Per-visitor request limits (30 reads and 10 writes per minute) are in `wrangler.jsonc`; 1000 reports/day site-wide.

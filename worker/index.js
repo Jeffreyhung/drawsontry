@@ -1,5 +1,5 @@
 // Community tank API. Static files are served by Cloudflare directly; only /api/* reaches this code.
-import { COMMUNITY_MIN_SCORE as MIN_SCORE, sanitizeStrokes, score } from '../public/score.js';
+import { sanitizeStrokes, score } from '../public/score.js';
 
 const MAX_BODY = 64 * 1024;      // bytes
 const PER_HOUR = 6;              // submissions per visitor
@@ -82,14 +82,14 @@ async function submit(request, env, url) {
   const strokes = sanitizeStrokes(body.strokes);
   if (!strokes) return fail(400, 'invalid_drawing');
 
-  // Order matters: the bot check and the score cost no database work, so a flood of
+  // Order matters: the bot check costs no database work, so a flood of
   // junk requests cannot burn the database quota.
   const human = await verifyHuman(request, env, url, body.token);
   if (human !== true) return human;
 
-  // Never trust the client's score: recompute it here.
+  // Never trust the client's score: recompute it here. Any score is accepted;
+  // it is stored only so the tank can be sorted by "best".
   const points = score(strokes);
-  if (points < MIN_SCORE) return fail(422, 'not_logo_enough');
 
   const now = Date.now(), day = new Date(now).toISOString().slice(0, 10);
   const mine = await env.DB

@@ -1,4 +1,4 @@
-import { COMMUNITY_MIN_SCORE, LIMITS, bounds, sanitizeStrokes, score } from './score.js';
+import { LIMITS, bounds, sanitizeStrokes, score } from './score.js';
 
 const LOGO_PATH = 'M29,2.26a4.67,4.67,0,0,0-8,0L14.42,13.53A32.21,32.21,0,0,1,32.17,40.19H27.55A27.68,27.68,0,0,0,12.09,17.47L6,28a15.92,15.92,0,0,1,9.23,12.17H4.62A.76.76,0,0,1,4,39.06l2.94-5a10.74,10.74,0,0,0-3.36-1.9l-2.91,5a4.54,4.54,0,0,0,1.69,6.24A4.66,4.66,0,0,0,4.62,44H19.15a19.4,19.4,0,0,0-8-17.31l2.31-4A23.87,23.87,0,0,1,23.76,44H36.07a35.88,35.88,0,0,0-16.41-31.8l4.67-8a.77.77,0,0,1,1.05-.27c.53.29,20.29,34.77,20.66,35.17a.76.76,0,0,1-.68,1.13H40.6q.09,1.91,0,3.81h4.78A4.59,4.59,0,0,0,50,39.43a4.49,4.49,0,0,0-.62-2.28Z';
 const LOGO_W = 50, LOGO_H = 44;
@@ -131,14 +131,13 @@ function persist() {
 }
 
 // ---- Community API (same origin only) --------------------------------------
-const api = { on: false, siteKey: '', minScore: COMMUNITY_MIN_SCORE, widget: null };
+const api = { on: false, siteKey: '', widget: null };
 const ERRORS = {
   rate_limited: 'You have shared a lot recently. Try again later.',
   slow_down: 'Too many requests. Wait a minute and try again.',
   tank_full_today: 'The community tank is full for today. Try again tomorrow.',
   human_check_failed: 'The "are you human" check failed. Try again.',
   human_check_unavailable: 'The "are you human" check is unavailable right now.',
-  not_logo_enough: 'Not close enough to the logo for the community tank.',
   duplicate: 'That exact drawing is already in the community tank.',
   not_configured: 'Sharing is not set up on this site yet.',
 };
@@ -173,7 +172,6 @@ function takeToken() {
 
 async function shareSwimmer(s) {
   if (!api.on || s.shared || s.sharing) return;
-  if (s.score < api.minScore) { say('Saved to Mine. It needs ' + api.minScore + '%+ to join the community tank.'); return; }
   const token = takeToken();
   if (token === null) { say('Saved to Mine. Finish the "are you human" check above, then press Share.'); return; }
   s.sharing = true; updateTankUi();
@@ -392,7 +390,6 @@ requestAnimationFrame(frame);
     api.on = cfg.community === true;
   } catch { return; }
   if (!api.on) return;
-  $('minScore').textContent = String(api.minScore);
   tabs.hidden = shareRow.hidden = false;
   if (api.siteKey) loadTurnstile();
   setView('community');

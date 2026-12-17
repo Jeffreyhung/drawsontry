@@ -1,6 +1,9 @@
 // Shared by the browser and the Worker: validation + similarity scoring.
 // Pure JS (no canvas) so the server can re-score every submission itself.
 export const LIMITS = { maxStrokes: 80, maxPoints: 2500 };
+// Minimum match (0-100) a drawing needs to join the community tank. 0 = no requirement.
+// The browser and the Worker both read this one value.
+export const COMMUNITY_MIN_SCORE = 0;
 
 const N = 64, PAD = 5, BOX = N - PAD * 2;
 const RADIUS = 2.5;       // half pen width on the grid

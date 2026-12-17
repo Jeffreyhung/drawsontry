@@ -2,9 +2,8 @@ import { COMMUNITY_MIN_SCORE, LIMITS, PALETTE, bounds, normalizeColors, sanitize
 
 const LOGO_PATH = 'M29,2.26a4.67,4.67,0,0,0-8,0L14.42,13.53A32.21,32.21,0,0,1,32.17,40.19H27.55A27.68,27.68,0,0,0,12.09,17.47L6,28a15.92,15.92,0,0,1,9.23,12.17H4.62A.76.76,0,0,1,4,39.06l2.94-5a10.74,10.74,0,0,0-3.36-1.9l-2.91,5a4.54,4.54,0,0,0,1.69,6.24A4.66,4.66,0,0,0,4.62,44H19.15a19.4,19.4,0,0,0-8-17.31l2.31-4A23.87,23.87,0,0,1,23.76,44H36.07a35.88,35.88,0,0,0-16.41-31.8l4.67-8a.77.77,0,0,1,1.05-.27c.53.29,20.29,34.77,20.66,35.17a.76.76,0,0,1-.68,1.13H40.6q.09,1.91,0,3.81h4.78A4.59,4.59,0,0,0,50,39.43a4.49,4.49,0,0,0-.62-2.28Z';
 const LOGO_W = 50, LOGO_H = 44;
-const INK = '#1b1525';
-const STORE_KEY = 'draw-the-logo:v1';
-const MAX_SAVED = 40;
+const INK = '#111111';
+const FONT = '"Gaegu", "Comic Sans MS", cursive, sans-serif';
 const $ = (id) => document.getElementById(id);
 
 function verdictFor(p, has) {
@@ -17,34 +16,34 @@ function verdictFor(p, has) {
   return p + '% — hmm. Is that a fish?';
 }
 
-function traceStrokes(ctx, strokes) {
+function traceStroke(ctx, st) {
   ctx.beginPath();
-  for (const st of strokes) {
-    ctx.moveTo(st[0][0], st[0][1]);
-    if (st.length === 1) ctx.lineTo(st[0][0] + 0.0001, st[0][1]);
-    for (let i = 1; i < st.length; i++) ctx.lineTo(st[i][0], st[i][1]);
-  }
+  ctx.moveTo(st[0][0], st[0][1]);
+  if (st.length === 1) ctx.lineTo(st[0][0] + 0.0001, st[0][1]);
+  for (let i = 1; i < st.length; i++) ctx.lineTo(st[i][0], st[i][1]);
 }
 
 // Each stroke is painted in its own palette colour.
 function paintStrokes(ctx, strokes, colors) {
   for (let i = 0; i < strokes.length; i++) {
     ctx.strokeStyle = (PALETTE[colors[i]] || PALETTE[0]).hex;
-    traceStrokes(ctx, [strokes[i]]);
+    traceStroke(ctx, strokes[i]);
     ctx.stroke();
   }
 }
 
 // ---- Drawing pad -----------------------------------------------------------
 const pad = $('pad'), pctx = pad.getContext('2d');
-const meterFill = $('meterFill'), verdict = $('verdict');
+const meterFill = $('meterFill'), verdict = $('verdict'), padStatus = $('padStatus');
 const saveBtn = $('save'), undoBtn = $('undo'), clearBtn = $('clear');
+const api = { on: false, siteKey: '', widget: null };
 
 let strokes = [];      // [[ [x,y], ... ], ...] in 0..1 pad coordinates
 let colors = [];       // palette index per stroke
 let brush = 0;         // palette index in use
 let current = null;
 let currentScore = 0;
+let releasing = false;
 
 const totalPoints = () => strokes.reduce((n, s) => n + s.length, 0);
 
@@ -53,13 +52,14 @@ function drawPad() {
   if (!strokes.length) return;
   pctx.save();
   pctx.scale(pad.width, pad.width);
-  pctx.lineWidth = 0.03; pctx.lineCap = 'round'; pctx.lineJoin = 'round';
+  pctx.lineWidth = 0.022; pctx.lineCap = 'round'; pctx.lineJoin = 'round';
   paintStrokes(pctx, strokes, colors);
   pctx.restore();
 }
 
 function sizePad() {
   const r = pad.getBoundingClientRect();
+  if (!r.width) return; // hidden: keep the current size
   const dpr = Math.min(window.devicePixelRatio || 1, 3);
   const px = Math.max(100, Math.round(r.width * dpr));
   if (pad.width !== px) pad.width = pad.height = px;
@@ -71,8 +71,9 @@ function refresh() {
   currentScore = score(strokes);
   meterFill.style.width = currentScore + '%';
   verdict.textContent = verdictFor(currentScore, strokes.length > 0);
-  saveBtn.disabled = !strokes.length || currentScore === 0;
-  undoBtn.disabled = clearBtn.disabled = !strokes.length;
+  saveBtn.disabled = releasing || !api.on || !strokes.length || currentScore === 0;
+  saveBtn.textContent = releasing ? 'Releasing…' : 'Release into the tank';
+  undoBtn.disabled = clearBtn.disabled = releasing || !strokes.length;
 }
 
 function pos(e) {
@@ -82,13 +83,14 @@ function pos(e) {
 }
 
 pad.addEventListener('pointerdown', (e) => {
-  if (e.button !== 0 || current) return;
+  if (e.button !== 0 || current || releasing) return;
   if (strokes.length >= LIMITS.maxStrokes || totalPoints() >= LIMITS.maxPoints) return;
   e.preventDefault();
   pad.setPointerCapture(e.pointerId);
   current = [pos(e)];
   strokes.push(current);
   colors.push(brush);
+  if (api.on) padStatus.textContent = '';
   drawPad();
 });
 pad.addEventListener('pointermove', (e) => {
@@ -123,7 +125,7 @@ const swatches = PALETTE.map((c, i) => {
   return b;
 });
 
-// Peek at the reference while the button is held.
+// Peek at the reference while the button is held. The button is hidden in index.html for now.
 const peek = $('peek'), peekBtn = $('peekBtn');
 {
   const c = peek.getContext('2d'), s = (peek.width * 0.7) / LOGO_W;
@@ -137,37 +139,16 @@ for (const ev of ['pointerup', 'pointerleave', 'pointercancel', 'blur']) peekBtn
 peekBtn.addEventListener('keydown', (e) => { if (e.key === ' ' || e.key === 'Enter') setPeek(true); });
 peekBtn.addEventListener('keyup', () => setPeek(false));
 
-// ---- Local storage ("Mine") ------------------------------------------------
-// Everything read back is validated: localStorage is not a trusted source.
-function loadMine() {
-  try {
-    const raw = JSON.parse(localStorage.getItem(STORE_KEY) || '[]');
-    if (!Array.isArray(raw)) return [];
-    const out = [];
-    for (const d of raw.slice(0, MAX_SAVED)) {
-      const clean = d && typeof d === 'object' ? sanitizeStrokes(d.strokes) : null;
-      if (clean) out.push({ strokes: clean, colors: d.colors, t: Number.isFinite(Number(d.t)) ? Number(d.t) : 0, shared: d.shared === true });
-    }
-    return out;
-  } catch { return []; }
-}
-function persist() {
-  try {
-    localStorage.setItem(STORE_KEY, JSON.stringify(mine.map((s) => ({ strokes: s.strokes, colors: s.colors, t: s.t, shared: s.shared }))));
-  } catch { /* storage full or blocked: drawings just won't persist */ }
-}
-
-// ---- Community API (same origin only) --------------------------------------
-const api = { on: false, siteKey: '', minScore: COMMUNITY_MIN_SCORE, widget: null };
+// ---- Tank API (same origin only) -------------------------------------------
 const ERRORS = {
-  rate_limited: 'You have shared a lot recently. Try again later.',
+  rate_limited: 'You have released a lot recently. Try again later.',
   slow_down: 'Too many requests. Wait a minute and try again.',
-  tank_full_today: 'The community tank is full for today. Try again tomorrow.',
+  tank_full_today: 'The tank is full for today. Try again tomorrow.',
   human_check_failed: 'The "are you human" check failed. Try again.',
   human_check_unavailable: 'The "are you human" check is unavailable right now.',
-  not_logo_enough: 'Not close enough to the logo for the community tank.',
-  duplicate: 'That exact drawing is already in the community tank.',
-  not_configured: 'Sharing is not set up on this site yet.',
+  not_logo_enough: 'Not close enough to the logo for the tank.',
+  duplicate: 'That exact drawing is already in the tank.',
+  not_configured: 'The tank is not set up on this site yet.',
 };
 
 async function call(path, options) {
@@ -194,85 +175,87 @@ function loadTurnstile() {
 function takeToken() {
   if (!api.siteKey) return ''; // local development without the bot check
   if (!window.turnstile || api.widget === null) return null;
-  const token = window.turnstile.getResponse(api.widget);
-  return token || null;
+  return window.turnstile.getResponse(api.widget) || null;
 }
 
-async function shareSwimmer(s) {
-  if (!api.on || s.shared || s.sharing) return;
-  if (s.score < api.minScore) { say('Saved to Mine. It needs ' + api.minScore + '%+ to join the community tank.'); return; }
+// A drawing only leaves the pad once the server has accepted it, so a failed release loses nothing.
+async function release() {
+  const clean = sanitizeStrokes(strokes);
+  if (!clean || releasing || !api.on) return;
+  if (currentScore < COMMUNITY_MIN_SCORE) {
+    padStatus.textContent = 'It needs a ' + COMMUNITY_MIN_SCORE + '%+ match to join the tank.';
+    return;
+  }
   const token = takeToken();
-  if (token === null) { say('Saved to Mine. Finish the "are you human" check above, then press Share.'); return; }
-  s.sharing = true; updateTankUi();
+  if (token === null) {
+    padStatus.textContent = 'Finish the "are you human" check below, then release again.';
+    return;
+  }
+  const cols = normalizeColors(colors, clean.length);
+  releasing = true; padStatus.textContent = ''; refresh();
   try {
-    const out = await post('/api/drawings', { strokes: s.strokes, colors: s.colors, token });
-    s.shared = true;
-    persist();
-    const fresh = makeSwimmer({ id: out.id, strokes: s.strokes, colors: s.colors, t: out.t });
-    community.unshift(fresh);
-    if (selected === s) { view = 'community'; selected = fresh; } // show it where everyone sees it
-    say('Shared! It is now swimming in the community tank.');
+    const out = await post('/api/drawings', { strokes: clean, colors: cols, token });
+    const fresh = makeSwimmer({ id: out.id, strokes: clean, colors: cols, t: out.t });
+    swimmers.unshift(fresh);
+    selected = fresh;
+    strokes = []; colors = [];
+    showStage(false); // the tank takes over; "Draw another" brings the pad back
+    say('Released! It is now swimming in the tank.');
   } catch (err) {
-    say(err.message);
+    padStatus.textContent = err.message;
   } finally {
-    s.sharing = false;
+    releasing = false;
     if (window.turnstile && api.widget !== null) window.turnstile.reset(api.widget); // tokens are single-use
-    updateTankUi();
+    refresh();
   }
 }
+saveBtn.addEventListener('click', release);
 
-async function loadCommunity() {
+async function loadTank() {
   try {
-    const out = await call('/api/drawings?sort=' + (sortSel.value === 'top' ? 'top' : 'recent'));
+    const out = await call('/api/drawings');
     const list = [];
     for (const d of Array.isArray(out.drawings) ? out.drawings.slice(0, 100) : []) {
       // Server data is validated like any other input before it is drawn.
       const clean = d && typeof d === 'object' ? sanitizeStrokes(d.strokes) : null;
-      if (clean && Number.isSafeInteger(d.id) && !reported.has(d.id)) {
+      if (clean && Number.isSafeInteger(d.id) && !reported.has(d.id) && !swimmers.some((s) => s.id === d.id)) {
         list.push(makeSwimmer({ id: d.id, strokes: clean, colors: d.colors, t: Number(d.t) || 0 }));
       }
     }
-    community = list;
-    selected = null;
+    swimmers = swimmers.concat(list);
     updateTankUi();
   } catch (err) { say(err.message); }
 }
 
 // ---- Tank ------------------------------------------------------------------
 const tank = $('tank'), tctx = tank.getContext('2d');
-const tankInfo = $('tankInfo'), tankCount = $('tankCount');
-const removeBtn = $('remove'), downloadBtn = $('download'), emptyBtn = $('empty');
-const shareBtn = $('share'), reportBtn = $('report');
-const tabs = $('tabs'), tabCommunity = $('tabCommunity'), tabMine = $('tabMine'), sortSel = $('sort');
-const shareRow = $('shareRow'), shareBox = $('shareBox');
+const tankInfo = $('tankInfo'), tankCount = $('tankCount'), reportBtn = $('report');
 const TW = tank.width, TH = tank.height, SPRITE = 160;
 const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 const reported = new Set();
-let mine = [], community = [], view = 'mine', selected = null, notice = '';
+let swimmers = [], selected = null, notice = '';
 
-const active = () => (view === 'community' ? community : mine);
 function say(text) { notice = text; updateTankUi(); }
 
-function renderSprite(list, colors, px, bg) {
+function renderSprite(list, cols, px) {
   const c = document.createElement('canvas');
   c.width = c.height = px;
   const ctx = c.getContext('2d');
-  if (bg) { ctx.fillStyle = bg; ctx.fillRect(0, 0, px, px); }
   const b = bounds(list), m = px * 0.1;
   const s = (px - m * 2) / Math.max(b.w, b.h, 0.02);
   ctx.translate((px - b.w * s) / 2 - b.x0 * s, (px - b.h * s) / 2 - b.y0 * s);
   ctx.scale(s, s);
-  ctx.lineWidth = (px * 0.045) / s; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-  paintStrokes(ctx, list, colors);
+  ctx.lineWidth = (px * 0.035) / s; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  paintStrokes(ctx, list, cols);
   return c;
 }
 
 function makeSwimmer(d) {
-  const size = 70 + Math.random() * 40, a = Math.random() * Math.PI * 2, v = 0.25 + Math.random() * 0.35;
   const cols = normalizeColors(d.colors, d.strokes.length); // validated: palette indexes only
+  const size = 70 + Math.random() * 40, a = Math.random() * Math.PI * 2, v = 0.25 + Math.random() * 0.35;
   return {
-    id: d.id, strokes: d.strokes, colors: cols, t: d.t, shared: d.shared === true, sharing: false,
-    score: score(d.strokes), // always computed locally, never taken from stored data
+    id: d.id, strokes: d.strokes, colors: cols, t: d.t,
+    score: score(d.strokes), // always computed locally, never taken from received data
     sprite: renderSprite(d.strokes, cols, SPRITE), size,
     x: size / 2 + Math.random() * (TW - size), y: size / 2 + Math.random() * (TH - size),
     vx: Math.cos(a) * v, vy: Math.sin(a) * v * 0.6, phase: Math.random() * 10,
@@ -280,39 +263,28 @@ function makeSwimmer(d) {
 }
 
 function updateTankUi() {
-  const list = active(), isMine = view === 'mine';
-  tabCommunity.setAttribute('aria-pressed', String(!isMine));
-  tabMine.setAttribute('aria-pressed', String(isMine));
-  sortSel.parentElement.hidden = isMine;
-  tankCount.textContent = !list.length ? '' : isMine ? list.length + ' / ' + MAX_SAVED : list.length + ' swimming';
-  emptyBtn.hidden = !isMine || !list.length;
-  removeBtn.hidden = downloadBtn.hidden = !(selected && isMine);
-  reportBtn.hidden = !(selected && !isMine);
-  shareBtn.hidden = !(selected && isMine && api.on && !selected.shared);
-  shareBtn.disabled = !!(selected && selected.sharing);
-  shareBtn.textContent = selected && selected.sharing ? 'Sharing…' : 'Share to community';
+  tankCount.textContent = swimmers.length ? swimmers.length + ' swimming' : '';
+  reportBtn.hidden = !selected;
   if (notice) {
     tankInfo.textContent = notice;
   } else if (selected) {
     const when = selected.t ? new Date(selected.t).toLocaleDateString() : 'some time ago';
-    tankInfo.textContent = selected.score + '% match · drawn ' + when + (isMine && selected.shared ? ' · shared' : '');
+    tankInfo.textContent = selected.score + '% match · drawn ' + when;
   } else {
-    tankInfo.textContent = isMine
-      ? 'Your drawings, saved only in this browser. Click one to inspect it.'
-      : 'Drawings from everyone. Click one to inspect or report it.';
+    tankInfo.textContent = api.on ? 'Drawings from everyone. Tap one to inspect or report it.' : '';
   }
 }
 
 function frame(ms) {
-  const t = ms / 1000, list = active();
+  const t = ms / 1000;
   tctx.clearRect(0, 0, TW, TH);
-  if (!list.length) {
-    tctx.fillStyle = 'rgba(27,21,37,.45)';
-    tctx.font = '600 22px system-ui, sans-serif';
+  if (!swimmers.length) {
+    tctx.fillStyle = '#8a8a8a';
+    tctx.font = '700 28px ' + FONT;
     tctx.textAlign = 'center';
-    tctx.fillText('The tank is empty. Draw something!', TW / 2, TH / 2);
+    tctx.fillText(api.on ? 'The tank is empty. Draw something!' : 'The tank is closed right now.', TW / 2, TH / 2);
   }
-  for (const s of list) {
+  for (const s of swimmers) {
     if (!reduceMotion) {
       s.x += s.vx; s.y += s.vy;
       const h = s.size / 2;
@@ -327,7 +299,7 @@ function frame(ms) {
     tctx.translate(s.x, s.y + bob);
     tctx.rotate(rot);
     if (s === selected) {
-      tctx.strokeStyle = '#6c4fd8'; tctx.lineWidth = 3; tctx.setLineDash([8, 6]);
+      tctx.strokeStyle = INK; tctx.lineWidth = 2; tctx.setLineDash([7, 7]);
       tctx.beginPath(); tctx.arc(0, 0, s.size * 0.62, 0, Math.PI * 2); tctx.stroke();
     }
     tctx.drawImage(s.sprite, -s.size / 2, -s.size / 2, s.size, s.size);
@@ -336,73 +308,24 @@ function frame(ms) {
   requestAnimationFrame(frame);
 }
 
-function setView(v) {
-  view = v; selected = null; notice = '';
-  updateTankUi();
-}
-tabCommunity.addEventListener('click', () => setView('community'));
-tabMine.addEventListener('click', () => setView('mine'));
-sortSel.addEventListener('change', loadCommunity);
-
 tank.addEventListener('click', (e) => {
   const r = tank.getBoundingClientRect();
   const x = (e.clientX - r.left) * (TW / r.width), y = (e.clientY - r.top) * (TH / r.height);
   let hit = null;
-  for (const s of active()) if (Math.hypot(s.x - x, s.y - y) < s.size * 0.6) hit = s;
+  for (const s of swimmers) if (Math.hypot(s.x - x, s.y - y) < s.size * 0.6) hit = s;
   selected = hit; notice = '';
   updateTankUi();
 });
-
-saveBtn.addEventListener('click', () => {
-  const clean = sanitizeStrokes(strokes);
-  if (!clean) return;
-  const s = makeSwimmer({ strokes: clean, colors, t: Date.now() });
-  mine.push(s);
-  if (mine.length > MAX_SAVED) mine.shift();
-  strokes = []; colors = [];
-  persist(); refresh();
-  setView('mine');
-  selected = s;
-  updateTankUi();
-  showStage(false); // the tank takes over; "Draw another" brings the pad back
-  if (api.on && shareBox.checked) shareSwimmer(s);
-});
-
-shareBtn.addEventListener('click', () => { if (selected) shareSwimmer(selected); });
 
 reportBtn.addEventListener('click', async () => {
   const s = selected;
   if (!s || !Number.isSafeInteger(s.id)) return;
   if (!window.confirm('Report this drawing as inappropriate?')) return;
   reported.add(s.id);
-  community = community.filter((c) => c !== s);
+  swimmers = swimmers.filter((c) => c !== s);
   selected = null;
   try { await post('/api/drawings/' + s.id + '/report', {}); say('Thanks. Reported and hidden for you.'); }
   catch (err) { say(err.message); }
-});
-
-removeBtn.addEventListener('click', () => {
-  mine = mine.filter((s) => s !== selected);
-  selected = null;
-  persist(); updateTankUi();
-});
-
-emptyBtn.addEventListener('click', () => {
-  if (!window.confirm('Remove every drawing from your own tank? Shared copies stay in the community tank.')) return;
-  mine = []; selected = null;
-  persist(); updateTankUi();
-});
-
-downloadBtn.addEventListener('click', () => {
-  const s = selected;
-  if (!s) return;
-  renderSprite(s.strokes, s.colors, 800, '#ffffff').toBlob((blob) => {
-    if (!blob) return;
-    const url = URL.createObjectURL(blob), a = document.createElement('a');
-    a.href = url; a.download = 'my-logo-' + s.score + '.png';
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
-  }, 'image/png');
 });
 
 // After a drawing is released the pad is hidden so the tank is the main view.
@@ -410,30 +333,31 @@ const stage = $('stage'), drawMore = $('drawMore');
 function showStage(on) {
   stage.hidden = !on;
   drawMore.hidden = on;
-  if (on) sizePad(); // the canvas has no size while hidden
+  if (on) { padStatus.textContent = ''; sizePad(); } // the canvas has no size while hidden
   window.scrollTo({ top: 0, behavior: reduceMotion ? 'auto' : 'smooth' });
 }
 drawMore.addEventListener('click', () => showStage(true));
 
 // ---- Boot ------------------------------------------------------------------
-mine = loadMine().map(makeSwimmer);
+// Earlier versions kept a private tank in this browser; that feature is gone, so clear its data.
+try { localStorage.removeItem('draw-the-logo:v1'); } catch { /* storage blocked */ }
+
+$('minScore').textContent = String(COMMUNITY_MIN_SCORE);
+$('minScoreNote').hidden = COMMUNITY_MIN_SCORE <= 0;
 window.addEventListener('resize', sizePad);
 sizePad(); refresh(); updateTankUi();
 requestAnimationFrame(frame);
 
-// The community tank switches on if the site's static config file is present.
+// The tank switches on if the site's static config file is present.
 // (A static file, not an API call, so page loads cost one Worker request, not two.)
 (async () => {
   try {
     const cfg = await call('/config.json');
     api.siteKey = typeof cfg.siteKey === 'string' && /^[\w-]{1,100}$/.test(cfg.siteKey) ? cfg.siteKey : '';
     api.on = cfg.community === true;
-  } catch { return; }
-  if (!api.on) return;
-  $('minScore').textContent = String(api.minScore);
-  $('minScoreNote').hidden = api.minScore <= 0;
-  tabs.hidden = shareRow.hidden = false;
+  } catch { /* no config: the tank stays closed */ }
+  if (!api.on) { padStatus.textContent = 'The tank is not available right now, so drawings cannot be released.'; refresh(); return; }
   if (api.siteKey) loadTurnstile();
-  setView('community');
-  loadCommunity();
+  refresh(); updateTankUi();
+  loadTank();
 })();

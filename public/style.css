@@ -1,12 +1,17 @@
+/* Hand-drawn look: thin black line work, light grey panels, a handwriting font, wobbly borders. */
+@font-face { font-family: "Gaegu"; src: url("fonts/gaegu-latin-400-normal.woff2") format("woff2"); font-weight: 400; font-display: swap; }
+@font-face { font-family: "Gaegu"; src: url("fonts/gaegu-latin-700-normal.woff2") format("woff2"); font-weight: 700; font-display: swap; }
+
 :root {
-  --ink: #1b1525;
-  --paper: #faf8f5;
-  --card: #ffffff;
-  --line: #e4dfe9;
-  --muted: #6d6578;
-  --accent: #6c4fd8;
-  --tank-top: #efeafc;
-  --tank-bot: #d9cff6;
+  --ink: #111111;
+  --paper: #ffffff;
+  --panel: #f3f3f3;
+  --muted: #8a8a8a;
+  --pink: #f29db8;
+  /* Uneven corner radii make straight CSS borders look drawn by hand. */
+  --wobble-a: 14px 22px 12px 24px / 22px 12px 24px 14px;
+  --wobble-b: 22px 12px 24px 14px / 12px 24px 14px 22px;
+  --wobble-c: 22px 34px 26px 38px / 36px 24px 40px 22px;
 }
 * { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; }
@@ -14,75 +19,80 @@ body {
   margin: 0;
   background: var(--paper);
   color: var(--ink);
-  font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  font: 400 20px/1.4 "Gaegu", "Comic Sans MS", "Segoe Print", cursive, sans-serif;
+  word-spacing: -0.12em;
 }
-main { max-width: 760px; margin: 0 auto; padding: 32px 16px 48px; }
-header { text-align: center; margin-bottom: 20px; }
-h1 { font-size: clamp(2rem, 6vw, 3rem); margin: 0; letter-spacing: -0.03em; }
-h2 { font-size: 1.25rem; margin: 0; }
-.sub { margin: 4px 0 0; color: var(--muted); }
+[hidden] { display: none !important; }
 
-.stage { display: flex; flex-direction: column; align-items: center; gap: 14px; }
+.hero { background: var(--panel); text-align: center; padding: 36px 16px 30px; }
+.doodle { width: 150px; height: auto; display: block; margin: 0 auto 6px; }
+.doodle path { fill: none; stroke: var(--ink); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.doodle path.pink { stroke: var(--pink); stroke-width: 2.5; }
+h1 { font-size: clamp(2rem, 7vw, 3.2rem); font-weight: 700; line-height: 1.05; margin: 0; letter-spacing: .01em; }
+h2 { font-size: 1.6rem; font-weight: 700; margin: 0; }
+.sub { margin: 8px 0 0; color: var(--muted); font-size: 1.25rem; }
+
+main { max-width: 760px; margin: 0 auto; padding: 28px 16px 48px; }
+
+.stage { display: flex; flex-direction: column; align-items: center; gap: 14px; margin-bottom: 36px; }
 .pad-wrap {
   position: relative;
-  width: min(100%, 480px);
+  width: min(100%, 460px);
   aspect-ratio: 1;
-  background: var(--card);
+  background: var(--paper);
   border: 2px solid var(--ink);
-  border-radius: 18px;
-  box-shadow: 6px 6px 0 var(--ink);
+  border-radius: var(--wobble-c);
   overflow: hidden;
 }
 .pad-wrap canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 #pad { touch-action: none; cursor: crosshair; }
-#peek { pointer-events: none; background: var(--card); }
+#peek { pointer-events: none; background: var(--paper); }
 
-.meter { width: min(100%, 480px); text-align: center; }
-.meter-bar { height: 12px; border: 2px solid var(--ink); border-radius: 99px; overflow: hidden; background: var(--card); }
-#meterFill { height: 100%; width: 0; background: var(--accent); transition: width .25s ease; }
-#verdict { margin: 8px 0 0; font-weight: 600; min-height: 1.5em; }
+.palette { display: flex; gap: 12px; flex-wrap: wrap; justify-content: center; }
+button.swatch { width: 30px; height: 30px; padding: 0; border: 2px solid var(--ink); border-radius: 46% 54% 58% 42% / 54% 44% 56% 46%; }
+button.swatch:nth-of-type(even) { border-radius: 56% 44% 45% 55% / 45% 56% 44% 55%; }
+.swatch[aria-pressed="true"] { outline: 2px solid var(--ink); outline-offset: 4px; }
 
-.controls { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
+.meter { width: min(100%, 460px); text-align: center; }
+.meter-bar { height: 12px; border: 2px solid var(--ink); border-radius: 8px 5px 9px 4px / 5px 9px 4px 8px; overflow: hidden; background: var(--paper); }
+#meterFill { height: 100%; width: 0; background: var(--ink); transition: width .25s ease; }
+#verdict { margin: 6px 0 0; font-weight: 700; min-height: 1.4em; }
+
+.controls { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; }
 button {
-  font: inherit; font-weight: 600;
-  padding: 8px 14px;
-  color: var(--ink); background: var(--card);
-  border: 2px solid var(--ink); border-radius: 10px;
+  font: inherit; font-weight: 700; line-height: 1.1;
+  padding: 8px 18px;
+  color: var(--ink); background: var(--paper);
+  border: 2px solid var(--ink); border-radius: var(--wobble-a);
   cursor: pointer;
   user-select: none; -webkit-user-select: none;
+  transition: transform .08s ease;
 }
-button:hover:not(:disabled) { background: #f1ecfb; }
-button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
-button:disabled { opacity: .4; cursor: not-allowed; }
+.controls button:nth-of-type(even), button.small { border-radius: var(--wobble-b); }
+button:hover:not(:disabled) { transform: rotate(-1.5deg); }
+button:active:not(:disabled) { transform: scale(.97); }
+button:focus-visible { outline: 2px dashed var(--ink); outline-offset: 3px; }
+button:disabled { color: #b5b5b5; border-color: #c9c9c9; cursor: not-allowed; }
 button.primary { background: var(--ink); color: #fff; }
-button.primary:hover:not(:disabled) { background: #33284a; }
-[hidden] { display: none !important; }
+button.primary:disabled { background: #cfcfcf; border-color: #cfcfcf; color: #fff; }
+button.small { padding: 4px 14px; font-size: 1.05rem; }
+.hero button.small { margin-top: 14px; }
 
-.tank-section { margin-top: 40px; }
+.status { margin: 0; min-height: 1.4em; text-align: center; font-weight: 700; }
+.status:empty { display: none; }
+.hint { margin: 0; color: var(--muted); font-size: 1rem; text-align: center; }
+#turnstile { display: flex; justify-content: center; }
+#turnstile:empty { display: none; }
+
 .tank-head { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 8px; }
-#tankCount { color: var(--muted); font-size: .9rem; }
+#tankCount { color: var(--muted); }
 #tank {
   width: 100%; height: auto; display: block;
-  border: 2px solid var(--ink); border-radius: 18px;
-  background: linear-gradient(var(--tank-top), var(--tank-bot));
+  background: var(--panel);
+  border: 2px solid var(--ink);
+  border-radius: var(--wobble-c);
   cursor: pointer;
 }
-.tank-info { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; margin-top: 10px; }
-.tank-info p { margin: 0; color: var(--muted); font-size: .95rem; }
-footer { margin-top: 40px; color: var(--muted); font-size: .8rem; text-align: center; }
-
-.share-row { width: min(100%, 480px); text-align: center; font-size: .95rem; }
-.share-row label { font-weight: 600; cursor: pointer; }
-.share-row .hint { margin: 2px 0 8px; color: var(--muted); font-size: .85rem; }
-#turnstile { display: flex; justify-content: center; margin-top: 10px; }
-#turnstile:empty { display: none; }
-.palette { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; }
-.swatch { width: 32px; height: 32px; padding: 0; border-radius: 50%; border: 2px solid var(--ink); }
-.swatch[aria-pressed="true"] { outline: 3px solid var(--ink); outline-offset: 3px; }
-button.small { margin-top: 12px; padding: 4px 12px; font-size: .9rem; border-radius: 99px; }
-.tank-head { flex-wrap: wrap; gap: 8px; align-items: center; }
-.tabs { display: flex; gap: 6px; align-items: center; flex: 1; }
-.tabs button { padding: 4px 12px; border-radius: 99px; }
-.tabs button[aria-pressed="true"] { background: var(--ink); color: #fff; }
-.sort { color: var(--muted); font-size: .9rem; margin-left: 6px; }
-select { font: inherit; border: 2px solid var(--ink); border-radius: 8px; background: var(--card); color: var(--ink); padding: 2px 6px; }
+.tank-info { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; margin-top: 10px; min-height: 2em; }
+.tank-info p { margin: 0; color: var(--muted); }
+footer { margin-top: 40px; color: var(--muted); font-size: .95rem; text-align: center; }

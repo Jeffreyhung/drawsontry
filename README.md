@@ -51,3 +51,7 @@ Set `hidden = 0` to restore a drawing that was reported unfairly.
 Minimum match to publish is `COMMUNITY_MIN_SCORE` in `public/score.js` (currently 0, meaning no requirement); 6 shares/hour and 20/day per visitor, 500/day site-wide, newest 20,000 drawings kept, 64 KB per request.
 The community list is cached at the edge for 30 seconds.
 Per-visitor request limits (30 reads and 10 writes per minute) are in `wrangler.jsonc`; 1000 reports/day site-wide.
+
+## Credits
+
+The handwriting font is [Gaegu](https://fonts.google.com/specimen/Gaegu), self-hosted in `public/fonts/` under the SIL Open Font License (see `public/fonts/LICENSE.txt`).

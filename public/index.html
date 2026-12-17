@@ -3,29 +3,35 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://challenges.cloudflare.com; frame-src https://challenges.cloudflare.com; connect-src 'self'; style-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://challenges.cloudflare.com; frame-src https://challenges.cloudflare.com; connect-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <title>In memory of the Sentry logo</title>
-<meta name="description" content="Draw the Sentry logo from memory and see how close you get.">
+<meta name="description" content="Draw the Sentry logo from memory and release it into the tank.">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<main>
-  <header>
-    <h1>In memory of the Sentry logo</h1>
-    <p class="sub">Draw the logo from memory</p>
-    <button id="drawMore" type="button" class="small" hidden>Draw another</button>
-  </header>
+<header class="hero">
+  <svg class="doodle" viewBox="0 0 120 70" aria-hidden="true">
+    <path d="M14 52c8-3 13-9 19-17 4-6 9-14 14-12 5 3-2 12-5 19-2 6 2 8 7 4 6-5 9-13 15-13 5 1 1 9 3 13 3 4 9-2 13-6" />
+    <path d="M84 40l17-22c2-2 5-2 7 0s2 5 0 7L90 46l-8 3z" />
+    <path d="M98 22l7 6M84 40l6 6" />
+    <path class="pink" d="M22 16c-3-4 1-8 4-5 1-5 8-4 7 1 4-1 6 5 2 7 3 3-1 8-5 5-1 4-8 3-7-2-4 1-5-4-1-6z" />
+  </svg>
+  <h1>In memory of the Sentry logo</h1>
+  <p class="sub">Draw the logo from memory</p>
+  <button id="drawMore" type="button" class="small" hidden>Draw another</button>
+</header>
 
+<main>
   <section class="stage" id="stage" aria-label="Drawing area">
     <div class="pad-wrap">
       <canvas id="pad" width="480" height="480" aria-label="Drawing canvas"></canvas>
       <canvas id="peek" width="480" height="480" hidden aria-hidden="true"></canvas>
     </div>
     <div class="palette" id="palette" role="group" aria-label="Brush colour"></div>
-    <div class="meter" role="status" aria-live="polite">
+    <div class="meter">
       <div class="meter-bar"><div id="meterFill"></div></div>
-      <p id="verdict">Start drawing…</p>
+      <p id="verdict" role="status" aria-live="polite">Start drawing…</p>
     </div>
     <div class="controls">
       <button id="undo" type="button">Undo</button>
@@ -33,38 +39,25 @@
       <button id="peekBtn" type="button" aria-pressed="false" hidden>Hold to peek</button>
       <button id="save" type="button" class="primary" disabled>Release into the tank</button>
     </div>
-    <div id="shareRow" class="share-row" hidden>
-      <label><input type="checkbox" id="shareBox" checked> Also share to the public community tank</label>
-      <p class="hint"><span id="minScoreNote" hidden>Needs a <span id="minScore">0</span>%+ match. </span>Shared drawings are anonymous and visible to everyone.</p>
-    </div>
+    <p id="padStatus" class="status" role="status" aria-live="polite"></p>
+    <p class="hint"><span id="minScoreNote" hidden>Needs a <span id="minScore">0</span>%+ match. </span>Released drawings are anonymous and visible to everyone.</p>
+    <div id="turnstile"></div>
   </section>
 
   <section class="tank-section" aria-label="Tank">
     <div class="tank-head">
       <h2>The tank</h2>
-      <div class="tabs" id="tabs" hidden>
-        <button type="button" id="tabCommunity" aria-pressed="true">Community</button>
-        <button type="button" id="tabMine" aria-pressed="false">Mine</button>
-        <label class="sort">Show <select id="sort"><option value="recent">newest</option><option value="top">best</option></select></label>
-      </div>
       <span id="tankCount"></span>
     </div>
-    <canvas id="tank" width="960" height="420" aria-label="Your saved drawings floating in a tank"></canvas>
-    <div id="turnstile"></div>
+    <canvas id="tank" width="960" height="420" aria-label="Everyone's drawings floating in a tank"></canvas>
     <div class="tank-info">
       <p id="tankInfo" role="status" aria-live="polite"></p>
-      <div class="controls">
-        <button id="share" type="button" hidden>Share to community</button>
-        <button id="report" type="button" hidden>Report</button>
-        <button id="download" type="button" hidden>Download PNG</button>
-        <button id="remove" type="button" hidden>Remove</button>
-        <button id="empty" type="button" hidden>Empty tank</button>
-      </div>
+      <button id="report" type="button" class="small" hidden>Report</button>
     </div>
   </section>
 
   <footer>
-    <p>Unofficial fan project. Not affiliated with or endorsed by Sentry; the Sentry logo is a trademark of Functional Software, Inc. Drawings stay in your browser unless you share them to the community tank.</p>
+    <p>Unofficial fan project. Not affiliated with or endorsed by Sentry; the Sentry logo is a trademark of Functional Software, Inc.</p>
   </footer>
 </main>
 <script type="module" src="app.js"></script>

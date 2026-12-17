@@ -58,15 +58,13 @@ async function route(request, env, url, ctx) {
 }
 
 async function list(env, url, ctx) {
-  // The cache key is built from a whitelist, so junk query strings cannot bypass the cache.
-  const sort = url.searchParams.get('sort') === 'top' ? 'top' : 'recent';
-  const cacheKey = new Request(url.origin + '/api/drawings?sort=' + sort);
+  // Always newest first. The cache key is fixed, so junk query strings cannot bypass the cache.
+  const cacheKey = new Request(url.origin + '/api/drawings');
   const cached = await caches.default.match(cacheKey);
   if (cached) return cached;
 
-  const order = sort === 'top' ? 'score DESC, t DESC' : 't DESC';
   const { results } = await env.DB
-    .prepare(`SELECT id, strokes, score, t FROM drawings WHERE hidden = 0 ORDER BY ${order} LIMIT ?1`)
+    .prepare('SELECT id, strokes, score, t FROM drawings WHERE hidden = 0 ORDER BY t DESC LIMIT ?1')
     .bind(LIST_SIZE).all();
   const drawings = results.map((r) => {
     // Rows saved before brush colours existed hold a bare array of strokes.

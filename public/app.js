@@ -13,7 +13,7 @@ function verdictFor(p, has) {
   if (p >= 55) return p + '% — squint and it is there.';
   if (p >= 40) return p + '% — logo-adjacent.';
   if (p >= 25) return p + '% — a shape has been drawn.';
-  return p + '% — hmm. Is that a fish?';
+  return p + '% — hmm. Is that a UFO?';
 }
 
 function traceStroke(ctx, st) {
@@ -72,7 +72,7 @@ function refresh() {
   meterFill.style.width = currentScore + '%';
   verdict.textContent = verdictFor(currentScore, strokes.length > 0);
   saveBtn.disabled = releasing || !api.on || !strokes.length || currentScore === 0;
-  saveBtn.textContent = releasing ? 'Releasing…' : 'Release into the tank';
+  saveBtn.textContent = releasing ? 'Launching…' : 'Launch into space';
   undoBtn.disabled = clearBtn.disabled = releasing || !strokes.length;
 }
 
@@ -141,14 +141,14 @@ peekBtn.addEventListener('keyup', () => setPeek(false));
 
 // ---- Tank API (same origin only) -------------------------------------------
 const ERRORS = {
-  rate_limited: 'You have released a lot recently. Try again later.',
+  rate_limited: 'You have launched a lot recently. Try again later.',
   slow_down: 'Too many requests. Wait a minute and try again.',
-  tank_full_today: 'The tank is full for today. Try again tomorrow.',
+  tank_full_today: 'Space is full for today. Try again tomorrow.',
   human_check_failed: 'The "are you human" check failed. Try again.',
   human_check_unavailable: 'The "are you human" check is unavailable right now.',
-  not_logo_enough: 'Not close enough to the logo for the tank.',
-  duplicate: 'That exact drawing is already in the tank.',
-  not_configured: 'The tank is not set up on this site yet.',
+  not_logo_enough: 'Not close enough to the logo to launch.',
+  duplicate: 'That exact drawing is already out there.',
+  not_configured: 'Launching is not set up on this site yet.',
 };
 
 async function call(path, options) {
@@ -183,12 +183,12 @@ async function release() {
   const clean = sanitizeStrokes(strokes);
   if (!clean || releasing || !api.on) return;
   if (currentScore < COMMUNITY_MIN_SCORE) {
-    padStatus.textContent = 'It needs a ' + COMMUNITY_MIN_SCORE + '%+ match to join the tank.';
+    padStatus.textContent = 'It needs a ' + COMMUNITY_MIN_SCORE + '%+ match to launch.';
     return;
   }
   const token = takeToken();
   if (token === null) {
-    padStatus.textContent = 'Finish the "are you human" check below, then release again.';
+    padStatus.textContent = 'Finish the "are you human" check below, then launch again.';
     return;
   }
   const cols = normalizeColors(colors, clean.length);
@@ -199,8 +199,8 @@ async function release() {
     swimmers.unshift(fresh);
     selected = fresh;
     strokes = []; colors = [];
-    showStage(false); // the tank takes over; "Draw another" brings the pad back
-    say('Released! It is now swimming in the tank.');
+    showStage(false); // space takes over; "Draw another" brings the pad back
+    say('Launched! It is now floating in space.');
   } catch (err) {
     padStatus.textContent = err.message;
   } finally {
@@ -258,12 +258,13 @@ function makeSwimmer(d) {
     score: score(d.strokes), // always computed locally, never taken from received data
     sprite: renderSprite(d.strokes, cols, SPRITE), size,
     x: size / 2 + Math.random() * (TW - size), y: size / 2 + Math.random() * (TH - size),
-    vx: Math.cos(a) * v, vy: Math.sin(a) * v * 0.6, phase: Math.random() * 10,
+    vx: Math.cos(a) * v * 0.7, vy: Math.sin(a) * v * 0.7, phase: Math.random() * 10,
+    spin: (Math.random() - 0.5) * 0.3, // slow tumble, radians per second
   };
 }
 
 function updateTankUi() {
-  tankCount.textContent = swimmers.length ? swimmers.length + ' swimming' : '';
+  tankCount.textContent = swimmers.length ? swimmers.length + ' adrift' : '';
   reportBtn.hidden = !selected;
   if (notice) {
     tankInfo.textContent = notice;
@@ -271,18 +272,48 @@ function updateTankUi() {
     const when = selected.t ? new Date(selected.t).toLocaleDateString() : 'some time ago';
     tankInfo.textContent = selected.score + '% match · drawn ' + when;
   } else {
-    tankInfo.textContent = api.on ? 'Drawings from everyone. Tap one to inspect or report it.' : '';
+    tankInfo.textContent = api.on ? 'Drawings from everyone, adrift. Tap one to inspect or report it.' : '';
   }
+}
+
+// Backdrop: a few doodled stars and a ringed planet, in faint pencil-grey line work.
+const stars = Array.from({ length: 34 }, () => ({
+  x: Math.random() * TW, y: Math.random() * TH, r: 3 + Math.random() * 6,
+  kind: Math.random() < 0.6 ? 'spark' : 'dot', phase: Math.random() * 6.28,
+}));
+function drawBackdrop(t) {
+  tctx.save();
+  tctx.lineWidth = 2; tctx.lineCap = 'round'; tctx.strokeStyle = '#c9c9c9';
+  for (const s of stars) {
+    const r = s.r * (reduceMotion ? 1 : 0.8 + 0.2 * Math.sin(t * 1.5 + s.phase));
+    tctx.beginPath();
+    if (s.kind === 'spark') {
+      tctx.moveTo(s.x - r, s.y); tctx.lineTo(s.x + r, s.y);
+      tctx.moveTo(s.x, s.y - r); tctx.lineTo(s.x, s.y + r);
+    } else {
+      tctx.arc(s.x, s.y, r * 0.3, 0, Math.PI * 2);
+    }
+    tctx.stroke();
+  }
+  // Planet with a ring, tucked into the top-right corner.
+  const px = TW - 120, py = 95;
+  tctx.beginPath(); tctx.arc(px, py, 42, 0, Math.PI * 2); tctx.stroke();
+  tctx.beginPath(); tctx.ellipse(px, py, 78, 16, -0.35, 0.35, Math.PI * 2 - 0.9); tctx.stroke();
+  // Crescent moon, bottom-left.
+  tctx.beginPath(); tctx.arc(90, TH - 80, 30, 0.6, Math.PI * 2 - 0.9); tctx.stroke();
+  tctx.beginPath(); tctx.arc(104, TH - 88, 24, 0.95, Math.PI * 2 - 1.45); tctx.stroke();
+  tctx.restore();
 }
 
 function frame(ms) {
   const t = ms / 1000;
   tctx.clearRect(0, 0, TW, TH);
+  drawBackdrop(t);
   if (!swimmers.length) {
     tctx.fillStyle = '#8a8a8a';
     tctx.font = '700 28px ' + FONT;
     tctx.textAlign = 'center';
-    tctx.fillText(api.on ? 'The tank is empty. Draw something!' : 'The tank is closed right now.', TW / 2, TH / 2);
+    tctx.fillText(api.on ? 'Space is empty. Draw something!' : 'Space is out of reach right now.', TW / 2, TH / 2);
   }
   for (const s of swimmers) {
     if (!reduceMotion) {
@@ -293,8 +324,8 @@ function frame(ms) {
       if (s.y < h) { s.y = h; s.vy = Math.abs(s.vy); }
       if (s.y > TH - h) { s.y = TH - h; s.vy = -Math.abs(s.vy); }
     }
-    const bob = reduceMotion ? 0 : Math.sin(t * 1.3 + s.phase) * 5;
-    const rot = reduceMotion ? 0 : Math.sin(t * 0.9 + s.phase) * 0.12;
+    const bob = reduceMotion ? 0 : Math.sin(t * 0.6 + s.phase) * 3;
+    const rot = reduceMotion ? 0 : s.phase + s.spin * t;
     tctx.save();
     tctx.translate(s.x, s.y + bob);
     tctx.rotate(rot);
@@ -356,7 +387,7 @@ requestAnimationFrame(frame);
     api.siteKey = typeof cfg.siteKey === 'string' && /^[\w-]{1,100}$/.test(cfg.siteKey) ? cfg.siteKey : '';
     api.on = cfg.community === true;
   } catch { /* no config: the tank stays closed */ }
-  if (!api.on) { padStatus.textContent = 'The tank is not available right now, so drawings cannot be released.'; refresh(); return; }
+  if (!api.on) { padStatus.textContent = 'Space is out of reach right now, so drawings cannot be launched.'; refresh(); return; }
   if (api.siteKey) loadTurnstile();
   refresh(); updateTankUi();
   loadTank();

@@ -1,6 +1,6 @@
 # Draw the Logo
 
-Draw the logo from memory, get a similarity score, release it into a tank.
+Draw the logo from memory, get a similarity score, launch it into space (a shared canvas the code calls the tank).
 Static front end in `public/`, community tank API in `worker/` (Cloudflare Worker + D1).
 
 ## Run locally

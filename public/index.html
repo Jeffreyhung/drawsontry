@@ -6,7 +6,7 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://challenges.cloudflare.com; frame-src https://challenges.cloudflare.com; connect-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <title>Sontry | In memory of the Sentry logo</title>
-<meta name="description" content="Draw the Sentry logo from memory and release it into the tank.">
+<meta name="description" content="Draw the Sentry logo from memory and launch it into space.">
 <link rel="icon" href="favicon.ico" sizes="any">
 <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -34,19 +34,19 @@
       <button id="undo" type="button">Undo</button>
       <button id="clear" type="button">Clear</button>
       <button id="peekBtn" type="button" aria-pressed="false" hidden>Hold to peek</button>
-      <button id="save" type="button" class="primary" disabled>Release into the tank</button>
+      <button id="save" type="button" class="primary" disabled>Launch into space</button>
     </div>
     <p id="padStatus" class="status" role="status" aria-live="polite"></p>
-    <p class="hint"><span id="minScoreNote" hidden>Needs a <span id="minScore">0</span>%+ match. </span>Released drawings are anonymous and visible to everyone.</p>
+    <p class="hint"><span id="minScoreNote" hidden>Needs a <span id="minScore">0</span>%+ match. </span>Launched drawings are anonymous and visible to everyone.</p>
     <div id="turnstile"></div>
   </section>
 
-  <section class="tank-section" aria-label="Tank">
+  <section class="tank-section" aria-label="Space">
     <div class="tank-head">
-      <h2>The tank</h2>
+      <h2>Outer space</h2>
       <span id="tankCount"></span>
     </div>
-    <canvas id="tank" width="960" height="420" aria-label="Everyone's drawings floating in a tank"></canvas>
+    <canvas id="tank" width="960" height="420" aria-label="Everyone's drawings floating in space"></canvas>
     <div class="tank-info">
       <p id="tankInfo" role="status" aria-live="polite"></p>
       <button id="report" type="button" class="small" hidden>Report</button>

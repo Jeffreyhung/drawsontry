@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; connect-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'; upgrade-insecure-requests">
+<meta name="referrer" content="no-referrer">
+<title>Cold storage | Sontry</title>
+<meta name="description" content="Every Sentry logo drawn from memory and launched into space, kept on ice.">
+<link rel="icon" href="/favicon.ico" sizes="any">
+<link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<script src="/theme.js"></script>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header class="hero">
+  <a class="nav-link" href="/">Draw one</a>
+  <button id="themeToggle" type="button" class="small theme-toggle" aria-pressed="false">Lights off</button>
+  <h1>Cold storage</h1>
+  <p class="sub">Every logo ever launched, kept on ice</p>
+</header>
+
+<main class="gallery-main">
+  <p id="galleryStatus" class="status" role="status" aria-live="polite">Defrosting…</p>
+  <div id="gallery" class="gallery"></div>
+  <button id="more" type="button" class="small" hidden>Load more</button>
+</main>
+
+<footer>
+  <p>Unofficial fan project. Not affiliated with or endorsed by Sentry; the Sentry logo is a trademark of Functional Software, Inc.</p>
+</footer>
+<script type="module" src="/gallery.js"></script>
+</body>
+</html>

@@ -11,6 +11,8 @@ const REPORTS_PER_DAY = 20;      // reports per visitor
 const GLOBAL_REPORTS_PER_DAY = 1000; // whole-site ceiling on reports
 const REPORTS_TO_HIDE = 3;       // distinct reporters before a drawing is hidden
 const LIST_SIZE = 60;
+const ARCHIVE_PAGE = 48;         // drawings per cold-storage page
+const ARCHIVE_CACHE_SECONDS = 120; // older pages rarely change, so the edge keeps them longer
 const HOUR = 3600e3, DAY = 24 * HOUR;
 
 const HEADERS = {
@@ -50,6 +52,7 @@ async function route(request, env, url, ctx) {
     if (!success) return json({ error: 'slow_down' }, 429, { 'Retry-After': '60' });
   }
   if (pathname === '/api/drawings' && method === 'GET') return list(env, url, ctx);
+  if (pathname === '/api/archive' && method === 'GET') return archive(env, url, ctx);
   if (pathname === '/api/drawings' && method === 'POST') return submit(request, env, url);
   const m = /^\/api\/drawings\/(\d{1,12})\/report$/.exec(pathname);
   if (m && method === 'POST') return report(request, env, url, Number(m[1]));
@@ -67,15 +70,7 @@ async function list(env, url, ctx) {
     const { results } = await env.DB
       .prepare('SELECT id, strokes, score, t FROM drawings WHERE hidden = 0 ORDER BY t DESC LIMIT ?1')
       .bind(LIST_SIZE).all();
-    const drawings = [];
-    for (const r of results) {
-      try {
-        // Rows saved before brush colours existed hold a bare array of strokes.
-        const v = JSON.parse(r.strokes), strokes = sanitizeStrokes(Array.isArray(v) ? v : v.s);
-        if (!strokes) continue;
-        drawings.push({ id: r.id, strokes, colors: normalizeColors(v.c, strokes.length), score: r.score, t: r.t });
-      } catch { /* one damaged row must not take the whole list down */ }
-    }
+    const drawings = results.map(parseRow).filter(Boolean);
     body = JSON.stringify({ drawings });
     // Only the edge keeps a copy, for LIST_CACHE_SECONDS, to spare the database.
     ctx.waitUntil(caches.default.put(cacheKey, new Response(body, {
@@ -84,6 +79,48 @@ async function list(env, url, ctx) {
   }
   // Browsers are told not to cache: otherwise Cloudflare's default browser cache setting stretches
   // this to hours, and new or reported drawings would not show up or disappear for that long.
+  return new Response(body, { headers: HEADERS });
+}
+
+// Turns a stored row into what the page receives, or null if the row is damaged
+// (one bad row must not take a whole list down).
+function parseRow(r) {
+  try {
+    // Rows saved before brush colours existed hold a bare array of strokes.
+    const v = JSON.parse(r.strokes), strokes = sanitizeStrokes(Array.isArray(v) ? v : v.s);
+    if (!strokes) return null;
+    return { id: r.id, strokes, colors: normalizeColors(v.c, strokes.length), score: r.score, t: r.t };
+  } catch { return null; }
+}
+
+// Cold storage: every visible drawing, in fixed pages. Page N always covers ids
+// N*ARCHIVE_PAGE+1 .. (N+1)*ARCHIVE_PAGE, so there is a small, fixed set of cache keys and a
+// request can never read more than one page of rows, whatever the query string says.
+async function archive(env, url, ctx) {
+  const raw = url.searchParams.get('page'), latest = raw === null;
+  if (!latest && !/^\d{1,6}$/.test(raw)) return fail(400, 'bad_page');
+  const cacheKey = new Request(url.origin + '/api/archive?page=' + (latest ? 'latest' : Number(raw)));
+  const cached = await caches.default.match(cacheKey);
+  let body;
+  if (cached) {
+    body = await cached.text();
+  } else {
+    let page = Number(raw), firstPage, lastPage;
+    if (latest) {
+      const span = await env.DB.prepare('SELECT MIN(id) AS lo, MAX(id) AS hi FROM drawings').first();
+      firstPage = span.lo ? Math.floor((span.lo - 1) / ARCHIVE_PAGE) : 0;
+      lastPage = span.hi ? Math.floor((span.hi - 1) / ARCHIVE_PAGE) : 0;
+      page = lastPage;
+    }
+    const { results } = await env.DB
+      .prepare('SELECT id, strokes, score, t FROM drawings WHERE id > ?1 AND id <= ?2 AND hidden = 0 ORDER BY id DESC')
+      .bind(page * ARCHIVE_PAGE, (page + 1) * ARCHIVE_PAGE).all();
+    body = JSON.stringify({ page, firstPage, lastPage, drawings: results.map(parseRow).filter(Boolean) });
+    const ttl = latest ? LIST_CACHE_SECONDS : ARCHIVE_CACHE_SECONDS;
+    ctx.waitUntil(caches.default.put(cacheKey, new Response(body, {
+      headers: { 'Content-Type': HEADERS['Content-Type'], 'Cache-Control': `public, max-age=${ttl}` },
+    })));
+  }
   return new Response(body, { headers: HEADERS });
 }
 

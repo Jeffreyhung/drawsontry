@@ -109,3 +109,27 @@ button.small { padding: 4px 14px; font-size: 1.05rem; }
 .tank-info p { margin: 0; color: var(--muted); }
 footer { margin: 40px auto 48px; max-width: 760px; padding: 0 16px; color: var(--muted); font-size: .95rem; text-align: center; }
 a { color: inherit; }
+
+/* Corner link in the header, drawn like a small button. */
+.hero a.nav-link {
+  position: absolute; top: 12px; left: 12px;
+  padding: 4px 14px; font-size: 1.05rem; font-weight: 700; line-height: 1.1;
+  color: var(--ink); background: var(--paper); text-decoration: none;
+  border: 2px solid var(--ink); border-radius: var(--wobble-a);
+}
+.hero a.nav-link:hover { transform: rotate(-1.5deg); }
+.hero a.nav-link:focus-visible { outline: 2px dashed var(--ink); outline-offset: 3px; }
+
+/* Cold storage: a plain grid of every launched drawing. */
+main.gallery-main { max-width: 1280px; padding-bottom: 8px; text-align: center; }
+.gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 16px; margin: 8px 0 24px; }
+.tile { margin: 0; padding: 8px 8px 6px; background: var(--panel); border: 2px solid var(--ink); border-radius: var(--wobble-a); }
+.tile:nth-child(even) { border-radius: var(--wobble-b); }
+.tile:nth-child(3n) { border-radius: var(--wobble-c); }
+.tile canvas { width: 100%; aspect-ratio: 1; display: block; }
+.tile figcaption { color: var(--muted); font-size: .9rem; line-height: 1.25; }
+.tile button.report {
+  border: 0; background: none; padding: 0 4px; font-size: .85rem; font-weight: 400;
+  color: var(--muted); text-decoration: underline; border-radius: 4px;
+}
+.tile button.report:hover:not(:disabled) { color: var(--ink); transform: none; }

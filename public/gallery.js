@@ -1,4 +1,4 @@
-// Cold storage: a static grid of every launched drawing, loaded a page at a time.
+// Graveyard orbit: a static grid of every launched drawing, loaded a page at a time.
 import { PALETTE, bounds, normalizeColors, sanitizeStrokes, score } from './score.js';
 
 const $ = (id) => document.getElementById(id);
@@ -80,7 +80,7 @@ function addTile(d) {
 }
 
 let next = null, first = 0, count = 0, loading = false;
-const showCount = () => { statusEl.textContent = count ? count + ' on ice' + (next >= first ? ' so far' : '') : 'Nothing in storage yet.'; };
+const showCount = () => { statusEl.textContent = count ? count + ' in orbit' + (next >= first ? ' so far' : '') : 'Nothing in orbit yet.'; };
 
 async function load() {
   if (loading) return;

@@ -72,9 +72,9 @@ GitHub:
 - Settings -> Branches: protect `main` (no force pushes), since every push to it deploys to production.
 - Cloudflare's GitHub app limited to this repository.
 
-## Cold storage
+## Graveyard orbit
 
-`/cold-storage` is a plain gallery of every visible drawing, newest first. It reads
+`/graveyard-orbit` is a plain gallery of every visible drawing, newest first. It reads
 `GET /api/archive` (newest page) and `GET /api/archive?page=N` (48 ids per page). Pages are
 fixed id ranges, so there is a bounded set of edge-cache keys and no request reads more than
 48 rows. Hidden drawings never appear, and each tile has a report link.

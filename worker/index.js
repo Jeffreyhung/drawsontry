@@ -11,7 +11,7 @@ const REPORTS_PER_DAY = 20;      // reports per visitor
 const GLOBAL_REPORTS_PER_DAY = 1000; // whole-site ceiling on reports
 const REPORTS_TO_HIDE = 3;       // distinct reporters before a drawing is hidden
 const LIST_SIZE = 60;
-const ARCHIVE_PAGE = 48;         // drawings per cold-storage page
+const ARCHIVE_PAGE = 48;         // drawings per graveyard-orbit page
 const ARCHIVE_CACHE_SECONDS = 120; // older pages rarely change, so the edge keeps them longer
 const HOUR = 3600e3, DAY = 24 * HOUR;
 
@@ -93,7 +93,7 @@ function parseRow(r) {
   } catch { return null; }
 }
 
-// Cold storage: every visible drawing, in fixed pages. Page N always covers ids
+// Graveyard orbit: every visible drawing, in fixed pages. Page N always covers ids
 // N*ARCHIVE_PAGE+1 .. (N+1)*ARCHIVE_PAGE, so there is a small, fixed set of cache keys and a
 // request can never read more than one page of rows, whatever the query string says.
 async function archive(env, url, ctx) {

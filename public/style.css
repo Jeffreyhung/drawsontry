@@ -120,7 +120,7 @@ a { color: inherit; }
 .hero a.nav-link:hover { transform: rotate(-1.5deg); }
 .hero a.nav-link:focus-visible { outline: 2px dashed var(--ink); outline-offset: 3px; }
 
-/* Cold storage: a plain grid of every launched drawing. */
+/* Graveyard orbit: a plain grid of every launched drawing. */
 main.gallery-main { max-width: 1280px; padding-bottom: 8px; text-align: center; }
 .gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 16px; margin: 8px 0 24px; }
 .tile { margin: 0; padding: 8px 8px 6px; background: var(--panel); border: 2px solid var(--ink); border-radius: var(--wobble-a); }

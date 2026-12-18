@@ -17,7 +17,6 @@
 <header class="hero">
   <div class="corner">
     <button id="themeToggle" type="button" class="small theme-toggle" aria-pressed="false">Lights off</button>
-    <a class="nav-link" href="/graveyard-orbit">Graveyard orbit</a>
   </div>
   <h1>In memory of the Sentry logo</h1>
   <p class="sub">Draw the logo from memory</p>
@@ -50,7 +49,10 @@
 <section class="tank-section" aria-label="Space">
   <div class="tank-head">
     <h2>Outer space</h2>
-    <span id="tankCount"></span>
+    <div class="tank-links">
+      <span id="tankCount"></span>
+      <a class="nav-link tip" href="/graveyard-orbit" data-tip="See all adrift" aria-label="Graveyard orbit: see all adrift">Graveyard orbit</a>
+    </div>
   </div>
   <canvas id="tank" aria-label="Everyone's drawings floating in space"></canvas>
   <div class="tank-info">

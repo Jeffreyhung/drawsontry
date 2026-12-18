@@ -78,3 +78,10 @@ GitHub:
 `GET /api/archive` (newest page) and `GET /api/archive?page=N` (48 ids per page). Pages are
 fixed id ranges, so there is a bounded set of edge-cache keys and no request reads more than
 48 rows. Hidden drawings never appear, and each tile has a report link.
+
+## Outer space
+
+The main page shows a random 30 of everything adrift (`GET /api/drawings`), re-drawn by the
+server every 30 seconds, plus the total. A drawing you just launched is always added to your
+own view. The total is the id range minus hidden rows, so it needs no table scan; prefer
+`UPDATE ... SET hidden = 1` over `DELETE` when moderating, or the total over-counts.

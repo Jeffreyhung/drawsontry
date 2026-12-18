@@ -210,7 +210,10 @@ async function release() {
   try {
     const out = await post('/api/drawings', { strokes: clean, colors: cols, token });
     const fresh = makeSwimmer({ id: out.id, strokes: clean, colors: cols, t: out.t });
+    // Space holds SPACE_SIZE drawings: make room, so the new one is always among them.
+    if (swimmers.length >= SPACE_SIZE) swimmers.length = SPACE_SIZE - 1;
     swimmers.unshift(fresh);
+    total += 1;
     selected = fresh;
     strokes = []; colors = [];
     showStage(false); // space takes over; "Draw another" brings the pad back
@@ -229,14 +232,16 @@ async function loadTank() {
   try {
     const out = await call('/api/drawings');
     const list = [];
-    for (const d of Array.isArray(out.drawings) ? out.drawings.slice(0, 100) : []) {
+    for (const d of Array.isArray(out.drawings) ? out.drawings.slice(0, SPACE_SIZE) : []) {
       // Server data is validated like any other input before it is drawn.
       const clean = d && typeof d === 'object' ? sanitizeStrokes(d.strokes) : null;
       if (clean && Number.isSafeInteger(d.id) && !reported.has(d.id) && !swimmers.some((s) => s.id === d.id)) {
         list.push(makeSwimmer({ id: d.id, strokes: clean, colors: d.colors, t: Number(d.t) || 0 }));
       }
     }
-    swimmers = swimmers.concat(list);
+    // Anything launched while this was loading stays; the random sample fills the rest.
+    swimmers = swimmers.concat(list).slice(0, SPACE_SIZE);
+    total = Math.max(Number.isSafeInteger(out.total) && out.total > 0 ? out.total : 0, swimmers.length);
     updateTankUi();
   } catch (err) { say(err.message); }
 }
@@ -260,7 +265,8 @@ function sizeTank() {
 }
 const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 const reported = new Set();
-let swimmers = [], selected = null, notice = '';
+const SPACE_SIZE = 30; // drawings floating at once; the rest are in the graveyard orbit
+let swimmers = [], selected = null, notice = '', total = 0;
 
 function say(text) { notice = text; updateTankUi(); }
 
@@ -291,7 +297,7 @@ function makeSwimmer(d) {
 }
 
 function updateTankUi() {
-  tankCount.textContent = swimmers.length ? swimmers.length + ' adrift' : '';
+  tankCount.textContent = total ? total + ' adrift' : '';
   reportBtn.hidden = !selected;
   if (notice) {
     tankInfo.textContent = notice;
@@ -299,7 +305,7 @@ function updateTankUi() {
     const when = selected.t ? new Date(selected.t).toLocaleDateString() : 'some time ago';
     tankInfo.textContent = selected.score + '% match · drawn ' + when;
   } else {
-    tankInfo.textContent = api.on ? 'Drawings from everyone, adrift. Tap one to inspect or report it.' : '';
+    tankInfo.textContent = api.on ? 'A random handful of everything adrift. Tap one to inspect or report it.' : '';
   }
 }
 
@@ -383,6 +389,7 @@ reportBtn.addEventListener('click', async () => {
   if (!window.confirm('Report this drawing as inappropriate?')) return;
   reported.add(s.id);
   swimmers = swimmers.filter((c) => c !== s);
+  total = Math.max(0, total - 1);
   selected = null;
   try { await post('/api/drawings/' + s.id + '/report', {}); say('Thanks. Reported and hidden for you.'); }
   catch (err) { say(err.message); }

@@ -38,7 +38,7 @@ body {
 .hero { position: relative; background: var(--panel); text-align: center; padding: 52px 16px 30px; }
 /* Top-right corner of the header: the theme toggle with the page link under it. */
 .hero .corner { position: absolute; top: 12px; right: 12px; display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
-.hero button.theme-toggle { margin: 0; }
+.hero .corner button.theme-toggle { margin: 0; }
 h1 { font-size: clamp(2rem, 7vw, 3.2rem); font-weight: 700; line-height: 1.05; margin: 0; letter-spacing: .01em; }
 h2 { font-size: 1.6rem; font-weight: 700; margin: 0; }
 .sub { margin: 8px 0 0; color: var(--muted); font-size: 1.25rem; }
@@ -98,7 +98,7 @@ button.small { padding: 4px 14px; font-size: 1.05rem; }
 #turnstile { display: flex; justify-content: center; }
 #turnstile:empty { display: none; }
 
-.tank-head { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 8px; }
+.tank-head { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 12px; justify-content: space-between; margin-bottom: 8px; }
 #tankCount { color: var(--muted); }
 #tank {
   width: 100%; height: clamp(340px, 68vh, 900px); display: block;
@@ -113,13 +113,14 @@ footer { margin: 40px auto 48px; max-width: 760px; padding: 0 16px; color: var(-
 a { color: inherit; }
 
 /* Corner link in the header, drawn like a small button. */
-.hero a.nav-link {
+a.nav-link {
+  display: inline-block;
   padding: 4px 14px; font-size: 1.05rem; font-weight: 700; line-height: 1.1;
   color: var(--ink); background: var(--paper); text-decoration: none;
   border: 2px solid var(--ink); border-radius: var(--wobble-a);
 }
-.hero a.nav-link:hover { transform: rotate(-1.5deg); }
-.hero a.nav-link:focus-visible { outline: 2px dashed var(--ink); outline-offset: 3px; }
+a.nav-link:hover { transform: rotate(-1.5deg); }
+a.nav-link:focus-visible { outline: 2px dashed var(--ink); outline-offset: 3px; }
 
 /* Graveyard orbit: a plain grid of every launched drawing. */
 main.gallery-main { max-width: 1280px; padding-bottom: 8px; text-align: center; }
@@ -135,5 +136,20 @@ main.gallery-main { max-width: 1280px; padding-bottom: 8px; text-align: center; 
 }
 .tile button.report:hover:not(:disabled) { color: var(--ink); transform: none; }
 
-/* On narrow screens the stacked corner buttons would sit on the title, so push the title below them. */
-@media (max-width: 900px) { .hero { padding-top: 108px; } }
+/* On narrow screens the two buttons share one row instead: page link top-left, theme toggle top-right. */
+@media (max-width: 900px) {
+  .hero:has(.nav-link) { padding-top: 68px; }
+  .hero .corner:has(.nav-link) { left: 12px; flex-direction: row-reverse; justify-content: space-between; align-items: center; }
+}
+
+/* Count and gallery link beside the "Outer space" heading. */
+.tank-links { display: flex; align-items: center; gap: 12px; }
+/* Small hand-drawn tooltip, shown on hover and keyboard focus. */
+.tip { position: relative; }
+.tip::after {
+  content: attr(data-tip); position: absolute; right: 0; bottom: calc(100% + 8px);
+  padding: 2px 10px; white-space: nowrap; font-size: .95rem; font-weight: 400;
+  color: var(--paper); background: var(--ink); border-radius: var(--wobble-b);
+  opacity: 0; pointer-events: none; transition: opacity .12s;
+}
+.tip:hover::after, .tip:focus-visible::after { opacity: 1; }

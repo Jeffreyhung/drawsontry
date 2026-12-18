@@ -10,7 +10,8 @@ const LIST_CACHE_SECONDS = 30;   // community list is served from the edge cache
 const REPORTS_PER_DAY = 20;      // reports per visitor
 const GLOBAL_REPORTS_PER_DAY = 1000; // whole-site ceiling on reports
 const REPORTS_TO_HIDE = 3;       // distinct reporters before a drawing is hidden
-const LIST_SIZE = 60;
+const LIST_SIZE = 30;    // drawings shown in space at once
+const SAMPLE_PICKS = 45; // random ids tried per sample (must stay under D1's 100 bound values)
 const ARCHIVE_PAGE = 48;         // drawings per graveyard-orbit page
 const ARCHIVE_CACHE_SECONDS = 120; // older pages rarely change, so the edge keeps them longer
 const HOUR = 3600e3, DAY = 24 * HOUR;
@@ -60,18 +61,40 @@ async function route(request, env, url, ctx) {
 }
 
 async function list(env, url, ctx) {
-  // Always newest first. The cache key is fixed, so junk query strings cannot bypass the cache.
+  // A random handful of everything adrift, plus the total. The cache key is fixed, so junk query
+  // strings cannot bypass the cache; everyone shares one sample until it expires.
   const cacheKey = new Request(url.origin + '/api/drawings');
   const cached = await caches.default.match(cacheKey);
   let body;
   if (cached) {
     body = await cached.text();
   } else {
-    const { results } = await env.DB
-      .prepare('SELECT id, strokes, score, t FROM drawings WHERE hidden = 0 ORDER BY t DESC LIMIT ?1')
-      .bind(LIST_SIZE).all();
-    const drawings = results.map(parseRow).filter(Boolean);
-    body = JSON.stringify({ drawings });
+    // Cheap on purpose: no full-table scan. Ids are handed out in order and old rows are pruned
+    // from the bottom, so the id range minus the hidden rows is the number adrift (rows deleted
+    // by hand in the middle of the range would be over-counted until they age out).
+    const span = await env.DB.prepare(
+      'SELECT (SELECT MIN(id) FROM drawings) AS lo, (SELECT MAX(id) FROM drawings) AS hi, ' +
+      '(SELECT COUNT(*) FROM drawings WHERE hidden = 1) AS hidden').first();
+    let drawings = [], total = 0;
+    if (span && span.hi) {
+      const lo = span.lo, size = span.hi - lo + 1;
+      total = Math.max(0, size - span.hidden);
+      // Pick more ids than needed, since some may be hidden or missing; each is a primary-key lookup.
+      const ids = new Set();
+      if (size <= SAMPLE_PICKS) for (let id = lo; id <= span.hi; id++) ids.add(id);
+      else while (ids.size < SAMPLE_PICKS) ids.add(lo + Math.floor(Math.random() * size));
+      const picks = [...ids];
+      const { results } = await env.DB
+        .prepare(`SELECT id, strokes, score, t FROM drawings WHERE hidden = 0 AND id IN (${picks.map(() => '?').join(',')})`)
+        .bind(...picks).all();
+      drawings = results.map(parseRow).filter(Boolean);
+      for (let i = drawings.length - 1; i > 0; i--) { // shuffle, then keep LIST_SIZE
+        const j = Math.floor(Math.random() * (i + 1));
+        [drawings[i], drawings[j]] = [drawings[j], drawings[i]];
+      }
+      drawings = drawings.slice(0, LIST_SIZE);
+    }
+    body = JSON.stringify({ total, drawings });
     // Only the edge keeps a copy, for LIST_CACHE_SECONDS, to spare the database.
     ctx.waitUntil(caches.default.put(cacheKey, new Response(body, {
       headers: { 'Content-Type': HEADERS['Content-Type'], 'Cache-Control': `public, max-age=${LIST_CACHE_SECONDS}` },

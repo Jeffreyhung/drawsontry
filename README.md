@@ -85,3 +85,20 @@ The main page shows a random 30 of everything adrift (`GET /api/drawings`), re-d
 server every 30 seconds, plus the total. A drawing you just launched is always added to your
 own view. The total is the id range minus hidden rows, so it needs no table scan; prefer
 `UPDATE ... SET hidden = 1` over `DELETE` when moderating, or the total over-counts.
+
+## Tests
+
+```bash
+npm test
+```
+
+- `test/score.test.js` checks the shared drawing validation and scoring.
+- `test/site.test.js` starts the real Worker locally with `wrangler dev` and a throwaway
+  database, then checks the pages, security headers, the API's refusals, launching, listing,
+  reporting and the rate limit. It needs no Cloudflare account and no secrets.
+
+GitHub Actions (`.github/workflows/test.yml`) runs the same tests plus a deploy dry run on
+every push to `main` and every pull request, so a `wrangler` update can be tried in a pull
+request first. Cloudflare still deploys every push to `main` whether or not the tests pass;
+to make the tests a gate, protect `main` and require the `test` check.
+

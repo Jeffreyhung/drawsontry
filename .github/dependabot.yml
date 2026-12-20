@@ -1,0 +1,28 @@
+# Dependabot opens pull requests for updates; the Tests workflow runs on each one.
+version: 2
+updates:
+  # wrangler (and anything added later to package.json)
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    # Wait a week after a release before proposing it, so a bad or hijacked release
+    # has time to be caught and pulled. Security fixes are not delayed.
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 3
+    groups:
+      npm:
+        patterns: ["*"]
+
+  # The pinned actions in .github/workflows
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 3
+    groups:
+      actions:
+        patterns: ["*"]

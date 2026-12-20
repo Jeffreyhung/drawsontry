@@ -102,3 +102,7 @@ every push to `main` and every pull request, so a `wrangler` update can be tried
 request first. Cloudflare still deploys every push to `main` whether or not the tests pass;
 to make the tests a gate, protect `main` and require the `test` check.
 
+Dependabot (`.github/dependabot.yml`) checks weekly for updates to `wrangler` and to the
+pinned GitHub actions and opens one grouped pull request for each. It waits 7 days after a
+release before proposing it. Merge one only when its `test` check is green; merging deploys.
+
